@@ -1,0 +1,2506 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="description" content="Ciclismo indoor guiado: puertos con mapa y perfil de etapa que avanzan contigo, sesiones aleatorias, aviso en pantalla 10 segundos antes de cada cambio sentado/de pie, cadencia, resistencia y pulsómetro Bluetooth." />
+<link rel="icon" href="data:," />
+<title>Indoor en la estática · puertos y sesiones</title>
+<meta name="claude:search" content="App de ciclismo indoor para bici estática, guiada por tiempo y con estética de Strava. Eliges un puerto, con mapa del trazado y perfil de etapa que avanzan mientras pedaleas, o una sesión aleatoria, y la pantalla muestra sentado o de pie, cadencia, resistencia y cuenta atrás de cada bloque. Tema claro con acento naranja y colores por zona de esfuerzo." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0d0f12; --card:#16191d; --ink:#f4f5f6; --muted:#8e959d; --line:#262a30;
+    --accent:#ffb400; --accent-ink:#141006; --accent-soft:#2a2108;
+    --z1:#4cc3e8; --z2:#5cc46b; --z3:#f4b52e; --z4:#ef5350;
+    --zt1:#6dd5f5; --zt2:#7bdc86; --zt3:#ffcc5c; --zt4:#ff7a6b;
+    --map-bg:#1a1f1b; --future:#5b636c;
+    --radius:18px;
+    --shadow:0 1px 2px rgba(0,0,0,.5);
+  }
+  @media (prefers-color-scheme: never){
+    :root{
+      --bg:#0f1113; --card:#1a1d20; --ink:#f1f2f3; --muted:#a2a8af; --line:#2c3035;
+      --accent:#ff6a2b; --accent-ink:#1a0d05; --accent-soft:#2c1c12;
+      --zt1:#6dd5f5; --zt2:#7bdc86; --zt3:#ffcc5c; --zt4:#ff8a80;
+      --map-bg:#242a22; --future:#767c83;
+      --shadow:0 1px 2px rgba(0,0,0,.4);
+    }
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Barlow",system-ui,-apple-system,"Segoe UI",sans-serif;
+    padding-bottom:calc(104px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+  }
+  button{font:inherit;cursor:pointer;min-height:44px;color:inherit}
+  button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  a{color:inherit}
+  .num{font-family:"Barlow Condensed","Roboto Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+  .card{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow)}
+  .wrap{max-width:980px;margin:0 auto;padding:20px 16px 34px}
+
+  .intro{margin:2px 2px 16px}
+  .intro h1{
+    font-family:"Barlow Condensed","Roboto Condensed","Arial Narrow",sans-serif;font-weight:700;
+    font-size:clamp(2.2rem,8vw,3.6rem);line-height:.95;margin:0 0 8px;text-transform:uppercase;
+  }
+  .intro h1 b{color:var(--accent)}
+  .intro p{margin:0;color:var(--muted);font-size:1.03rem;line-height:1.45;max-width:68ch}
+
+  /* Selector de sesión */
+  .setup{padding:16px;display:grid;gap:16px}
+  .setup-label{display:block;font-weight:700;font-size:1rem;margin:0 0 8px}
+  .segmented{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .segmented.modes{grid-template-columns:repeat(6,1fr)}
+  .segmented.modes .choice{grid-column:span 2}
+  .segmented.modes .choice-half{grid-column:span 3}
+  .choice{
+    border:1.5px solid var(--line);background:var(--bg);color:var(--ink);
+    border-radius:14px;padding:10px 8px;text-align:center;line-height:1.15;min-height:66px;
+  }
+  .choice strong{display:block;font-size:1.05rem}
+  .choice span{display:block;font-size:.8rem;color:var(--muted);margin-top:3px}
+  .choice-half span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .choice[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent)}
+  .choice[aria-pressed="true"] span{color:var(--accent);font-weight:700}
+  .choice:disabled{opacity:.42;cursor:not-allowed}
+  .setup-note{margin:8px 2px 0;color:var(--muted);font-size:.92rem;line-height:1.4}
+  .setup-note.bad{color:var(--zt4);font-weight:600}
+  .mode-desc{margin:0;color:var(--muted);font-size:.98rem;line-height:1.45}
+  .summary{display:flex;flex-wrap:wrap;gap:7px}
+  .summary span{border:1.5px solid var(--line);border-radius:999px;padding:6px 11px;font-size:.9rem;font-weight:600;background:var(--bg)}
+  .subbox{grid-column:1/-1;display:grid;gap:10px;border-top:1.5px solid var(--line);padding-top:14px}
+  .sel{
+    width:100%;min-height:50px;border:1.5px solid var(--line);border-radius:14px;
+    background:var(--bg);color:var(--ink);font:inherit;font-weight:600;padding:0 12px;
+  }
+  .subactions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .mini{border:1.5px solid var(--line);background:var(--card);border-radius:13px;padding:0 14px;font-weight:700;font-size:.95rem;min-height:46px}
+  .seed{font-weight:700;color:var(--muted);font-size:.95rem}
+  .seed-in{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.9rem}
+  .seed-in input,.fcmax input{
+    width:88px;min-height:46px;border:1.5px solid var(--line);border-radius:10px;
+    background:var(--bg);color:var(--ink);font:inherit;font-weight:700;text-align:center;padding:6px;
+  }
+
+  /* Pantalla de sesión */
+  .panel{
+    position:relative;display:flex;flex-direction:column;gap:10px;margin-top:14px;
+    --current-zone:var(--zt1);
+  }
+  .panel-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-right:62px;min-height:52px}
+  .status{
+    font-size:.88rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);
+    border:1.5px solid var(--accent);border-radius:999px;padding:7px 12px;white-space:nowrap;
+  }
+  .clock{font-size:1.6rem;font-weight:600;color:var(--muted);white-space:nowrap}
+  .clock b{color:var(--ink);font-weight:700}
+  .fs-btn{
+    position:absolute;top:0;right:0;width:52px;height:52px;display:grid;place-items:center;padding:0;
+    background:var(--card);border:1.5px solid var(--line);border-radius:14px;box-shadow:var(--shadow);
+  }
+  .fs-btn svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+
+  .viz-col{display:flex;flex-direction:column;gap:10px}
+  .map-card{position:relative;height:250px;overflow:hidden}
+  .map-card svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .osm{
+    position:absolute;right:6px;bottom:4px;font-size:.68rem;color:#444;background:rgba(255,255,255,.75);
+    padding:1px 5px;border-radius:6px;
+  }
+  .prof-card{padding:10px 10px 8px;display:flex;flex-direction:column;min-height:0}
+  .gwrap{position:relative;height:190px;flex:1 1 auto;min-height:0}
+  .gwrap svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .graph-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:.85rem;font-weight:600;color:var(--muted);padding:6px 2px 0}
+  .graph-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  .graph-legend i.dot{border-radius:50%;background:var(--ink)}
+  .graph-legend i.hr-dot{border-radius:50%;background:#e03131}
+
+  .route-stats{display:flex;align-items:center;gap:6px;margin:0 0 6px}
+  .rs-grade{
+    flex:0 0 auto;min-width:66px;text-align:center;border-radius:12px;padding:3px 6px;color:#1c1e21;background:var(--line);
+    font-size:1.45rem;font-weight:700;line-height:1.1;white-space:nowrap;
+  }
+  .rs-item{flex:1 1 0;min-width:0;text-align:center}
+  .rs-item .lab{font-size:.62rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+  .rs-item .val{font-size:1.08rem;font-weight:700;line-height:1.05;white-space:nowrap}
+  .nomap{font-size:.8rem;color:var(--muted);margin:2px 2px 6px}
+
+  svg .zf1{fill:var(--z1);stroke:var(--z1)} svg .zf2{fill:var(--z2);stroke:var(--z2)}
+  svg .zf3{fill:var(--z3);stroke:var(--z3)} svg .zf4{fill:var(--z4);stroke:var(--z4)}
+  svg .g-grid{stroke:var(--line);stroke-width:1}
+  svg .g-lab{fill:var(--muted);font:600 11px "Barlow",sans-serif}
+  svg .g-grade{fill:var(--ink);font:700 12px "Barlow",sans-serif;text-anchor:middle}
+  svg .g-line-f{fill:none;stroke:#c9ced4;stroke-width:1.6;stroke-linejoin:round}
+  svg .g-line-d{fill:none;stroke:#ffffff;stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+  svg .g-band{fill:var(--ink);opacity:.07}
+  svg .g-cursor{stroke:var(--ink);stroke-width:2;stroke-dasharray:4 3}
+  svg .g-rider{fill:var(--accent);stroke:var(--card);stroke-width:3}
+  svg .g-bubble{fill:var(--ink)}
+  svg .g-bubble-t{fill:var(--card);font:700 12px "Barlow",sans-serif;text-anchor:middle}
+  svg .g-dot{fill:var(--ink)}
+  svg .g-hr{fill:none;stroke:#e03131;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+  svg .m-bg{fill:var(--map-bg)}
+  svg .m-gridline{stroke:rgba(120,130,110,.16);stroke-width:1}
+  svg .m-casing{fill:none;stroke:#fff;stroke-width:11;stroke-linecap:round;stroke-linejoin:round}
+  svg .m-future{fill:none;stroke:#8f959c;stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+  svg .m-done{fill:none;stroke:var(--accent);stroke-width:6;stroke-linecap:round;stroke-linejoin:round}
+  svg .m-km{fill:#fff;stroke:#555;stroke-width:1.2}
+  svg .m-km-t{fill:#222;font:700 10px "Barlow",sans-serif;text-anchor:middle}
+  svg .m-start{fill:#2db04b;stroke:#fff;stroke-width:3}
+  svg .m-end{fill:#1c1e21;stroke:#fff;stroke-width:3}
+  svg .m-pulse{fill:none;stroke:var(--accent);stroke-width:3}
+  svg .m-empty{fill:var(--muted);font:600 14px "Barlow",sans-serif;text-anchor:middle}
+
+  .now{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px}
+  .now-main{min-width:0;flex:1 1 auto}
+  .position{
+    font-family:"Barlow Condensed","Roboto Condensed","Arial Narrow",sans-serif;font-weight:700;text-transform:uppercase;
+    font-size:clamp(2.6rem,11.5vw,4.8rem);line-height:.92;white-space:nowrap;color:var(--current-zone);
+  }
+  .block-line{display:flex;align-items:center;gap:8px;margin-top:6px;min-width:0}
+  .block-title{font-size:1.05rem;font-weight:600;color:var(--muted);margin:0;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .zone-pill{
+    flex:0 0 auto;font-family:"Barlow Condensed","Roboto Condensed","Arial Narrow",sans-serif;font-weight:700;font-size:1.3rem;line-height:1.1;
+    border-radius:10px;padding:2px 12px;color:#1c1e21;background:var(--z1);
+  }
+  .now-clock{flex:0 0 auto;text-align:right}
+  .now-clock .lab{font-size:.72rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .now-clock .val{font-size:clamp(2.7rem,13vw,4.4rem);font-weight:700;line-height:.95;color:var(--accent)}
+
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .tile{padding:9px 6px 8px;text-align:center;min-width:0}
+  .tile .lab{font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+  .tile .val{font-size:clamp(2rem,8.5vw,3rem);font-weight:700;line-height:1.05;white-space:nowrap}
+  .tile .unit{font-size:.85rem;color:var(--muted);font-weight:600}
+  .tile.hr .val{color:#e03131}
+  .next-line{margin:2px 2px 0;font-size:1.1rem;line-height:1.35;color:var(--muted);min-height:1.4em}
+  .next-line b{color:var(--ink)}
+  .progress{height:10px;background:var(--line);border-radius:99px;overflow:hidden}
+  .progress > div{height:100%;width:0%;background:var(--accent);border-radius:99px;transition:width .12s linear}
+  .warn-banner{
+    display:none;position:absolute;left:8px;right:8px;top:22%;z-index:6;
+    background:var(--accent);color:var(--accent-ink);border-radius:20px;padding:18px 12px;text-align:center;
+    font-family:"Barlow Condensed","Roboto Condensed","Arial Narrow",sans-serif;font-weight:700;
+    font-size:clamp(2.6rem,11vw,5rem);line-height:1;white-space:nowrap;box-shadow:0 16px 44px rgba(0,0,0,.35);
+  }
+  .warn-banner.show{display:block}
+
+  .panel.flash .now{animation:flash .45s ease-out}
+  @keyframes flash{0%{box-shadow:0 0 0 5px var(--accent)}100%{box-shadow:var(--shadow)}}
+
+  /* Controles fijos */
+  .controls{
+    position:fixed;left:50%;bottom:0;transform:translateX(-50%);z-index:20;
+    width:min(980px,100%);display:flex;gap:8px;
+    padding:12px 16px calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:linear-gradient(to top,var(--bg) 72%,transparent);
+  }
+  .btn{
+    border:1.5px solid var(--line);background:var(--card);color:var(--ink);
+    border-radius:16px;padding:0 16px;font-weight:700;font-size:1rem;min-height:64px;box-shadow:var(--shadow);
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn.primary{
+    flex:1 1 auto;background:var(--accent);border-color:var(--accent);color:var(--accent-ink);
+    font-family:"Barlow Condensed","Roboto Condensed","Arial Narrow",sans-serif;font-size:1.85rem;
+    letter-spacing:.04em;text-transform:uppercase;min-width:0;padding-inline:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .btn.icon{width:62px;padding:0;display:grid;place-items:center;flex:0 0 auto}
+  .btn.armed{background:var(--zt4);border-color:var(--zt4);color:#fff}
+  .btn-label{display:none}
+  .btn.icon svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+
+  /* Extras */
+  .extras{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+  .extra{
+    display:block;text-align:left;border:1.5px solid var(--line);background:var(--card);
+    border-radius:15px;padding:11px 13px;text-decoration:none;min-height:68px;line-height:1.2;width:100%;
+  }
+  .extra strong{display:block;font-size:.99rem}
+  .extra small{display:block;color:var(--muted);font-size:.82rem;margin-top:3px;line-height:1.3}
+  .extra[aria-pressed="false"]{opacity:.68}
+  .extra:disabled{opacity:.55;cursor:wait}
+  .hr-note{margin:10px 0 0;background:var(--accent-soft);border:1.5px solid var(--line);border-radius:14px;padding:11px 13px;font-size:.94rem;line-height:1.45}
+  .fcmax{display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap;color:var(--muted);font-size:.94rem;background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:10px 13px}
+
+  /* Bloques y ayuda */
+  h2.section{
+    font-family:"Barlow Condensed","Roboto Condensed","Arial Narrow",sans-serif;font-size:1.75rem;font-weight:700;
+    text-transform:uppercase;letter-spacing:.02em;margin:30px 2px 4px;
+  }
+  .section-note{margin:0 2px 11px;color:var(--muted);font-size:.94rem}
+  .blocks{display:flex;flex-direction:column;gap:6px}
+  .block-row{
+    display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+    border:1.5px solid var(--line);background:var(--card);border-radius:14px;padding:10px 14px;min-height:58px;
+  }
+  .block-row .when{font-variant-numeric:tabular-nums;font-weight:700;color:var(--muted);font-size:.9rem;white-space:nowrap}
+  .block-row .what{flex:1;min-width:0}
+  .block-row .what strong{display:block;font-size:1rem;line-height:1.2}
+  .block-row .what span{font-size:.86rem;color:var(--muted)}
+  .zone-chip{font-family:"Barlow Condensed","Roboto Condensed","Arial Narrow",sans-serif;font-weight:700;font-size:1.05rem;border-radius:9px;padding:3px 10px;color:#1c1e21;white-space:nowrap}
+  .block-row.current{border-color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--accent)}
+  .block-row.done{opacity:.48}
+  .help-grid{display:grid;gap:8px;margin-top:12px}
+  .help-card{padding:16px 18px}
+  .help-card h3{margin:0 0 8px;font-size:1.08rem}
+  .help-card ul{margin:0;padding-left:20px;color:var(--muted);line-height:1.55;font-size:.97rem}
+  .help-card li+li{margin-top:5px}
+  .help-card b{color:var(--ink)}
+  .help-card p{margin:8px 0 0;color:var(--muted);line-height:1.55;font-size:.97rem}
+
+  @media (min-width:860px){
+    .setup{grid-template-columns:1.15fr .85fr;column-gap:22px}
+    .setup .mode-desc,.setup .summary{grid-column:1/-1}
+    .extras{grid-template-columns:repeat(5,1fr)}
+    .help-grid{grid-template-columns:repeat(3,1fr)}
+    .map-card{height:300px}
+  }
+  @media (max-width:560px){
+    .block-row .when{display:none}
+    .choice{padding-inline:5px}
+    .choice strong{font-size:.98rem}
+    .controls{gap:6px;padding-inline:12px}
+    .btn.icon{width:48px}
+    .btn.primary{font-size:1.45rem}
+  }
+
+  /* Modo gimnasio: la sesión ocupa toda la pantalla */
+  body.gym{padding-bottom:0}
+  body.gym .wrap{max-width:none;padding:0}
+  body.gym .intro,body.gym .setup,body.gym .extras,body.gym .hr-note,
+  body.gym .fcmax,body.gym h2.section,body.gym .section-note,
+  body.gym .blocks,body.gym .help-grid{display:none}
+  body.gym .panel{
+    position:fixed;top:0;bottom:0;left:50%;transform:translateX(-50%);width:min(680px,100%);
+    z-index:15;margin:0;height:100dvh;background:var(--bg);
+    padding:10px 12px calc(104px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    gap:8px;
+  }
+  body.gym .panel-top{flex:0 0 auto;min-height:48px;flex-wrap:nowrap}
+  body.gym .status{font-size:.82rem}
+  body.gym .clock{font-size:1.45rem}
+  body.gym .clock-done{display:none}
+  body.gym .fs-btn{top:6px;right:12px;width:46px;height:46px}
+  body.gym .viz-col{flex:1 1 0;min-height:0;gap:8px}
+  body.gym .map-card{height:auto;flex:.8 1 0;min-height:80px}
+  body.gym .prof-card{flex:1.5 1 0;min-height:150px;padding:8px 8px 6px}
+  body.gym .gwrap{height:auto;flex:1 1 0}
+  body.gym .graph-legend{font-size:.74rem;gap:9px;flex-wrap:nowrap;white-space:nowrap;overflow:hidden;padding-top:4px}
+  body.gym .legend-standing{white-space:nowrap}
+  body.gym .nomap{display:none}
+  body.gym .now{flex:0 0 auto;padding:8px 14px}
+  body.gym .position{font-size:min(11.5vw,8.5vh,4.6rem)}
+  body.gym .block-title{font-size:1rem}
+  body.gym .now-clock .val{font-size:min(13vw,7.5vh,3.8rem)}
+  body.gym .tiles{flex:0 0 auto;gap:8px}
+  body.gym .tile{padding:6px 4px 5px}
+  body.gym .tile .lab{font-size:.7rem}
+  body.gym .tile .val{font-size:min(9vw,5.4vh,2.6rem)}
+  body.gym .tile .unit{display:none}
+  body.gym .next-line{flex:0 0 auto;font-size:.98rem;margin:0;padding:8px 12px;background:var(--card);border-radius:14px;box-shadow:var(--shadow)}
+  body.gym .progress{flex:0 0 auto;height:11px}
+  body.gym #prevBtn{display:none}
+  body.gym .controls{z-index:30;width:100%;gap:10px;padding:10px 12px calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  body.gym .btn{min-height:78px;border-radius:19px}
+  body.gym .btn.primary{font-size:1.8rem}
+  body.gym .btn.icon{width:70px;flex-direction:column;gap:3px}
+  body.gym .btn.icon svg{width:30px;height:30px}
+  body.gym .btn-label{display:block;font-size:.8rem;font-weight:700;line-height:1}
+
+  @media (orientation:landscape) and (max-height:560px){
+    body.gym .panel{
+      width:100%;display:grid;column-gap:12px;row-gap:8px;
+      grid-template-columns:1fr 1.1fr;grid-template-rows:auto auto auto 1fr auto auto;
+      grid-template-areas:"top top" "now viz" "tiles viz" ". viz" "next next" "progress progress";
+      padding:8px 14px calc(92px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    }
+    body.gym .panel-top{grid-area:top;min-height:40px}
+    body.gym .now{grid-area:now}
+    body.gym .tiles{grid-area:tiles}
+    body.gym .viz-col{grid-area:viz;grid-row:2/5}
+    body.gym .next-line{grid-area:next;padding:6px 12px}
+    body.gym .progress{grid-area:progress}
+    body.gym .position{font-size:min(11vw,17vh)}
+    body.gym .now-clock .val{font-size:min(9vw,13vh)}
+    body.gym .tile .val{font-size:min(6vw,9vh)}
+    body.gym .graph-legend{display:none}
+    body.gym .map-card{display:none}
+    body.gym .panel-top{padding-right:60px}
+    body.gym .status{font-size:.74rem;padding:5px 9px}
+    body.gym .clock{font-size:1.2rem}
+    body.gym .btn{min-height:62px}
+    body.gym .btn.primary{font-size:1.6rem}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    .progress > div{transition:none}
+    .btn:active{transform:none}
+  }
+
+  /* ===== V5 · rediseño visual de competición (sin tocar la lógica) ===== */
+  :root{
+    --bg:#080d14; --card:#111b28; --ink:#f7f9fc; --muted:#9aa9ba; --line:#26384b;
+    --accent:#ff9d00; --accent-ink:#171006; --accent-soft:#33230d;
+    --radius:22px; --shadow:0 18px 42px rgba(0,0,0,.32);
+  }
+  body{
+    background:radial-gradient(ellipse at 50% -240px,rgba(255,157,0,.19),transparent 58%),
+      linear-gradient(180deg,#0b1420 0%,#080d14 58%,#070b11 100%);
+    background-attachment:fixed;
+  }
+  .wrap{max-width:1180px;padding:28px 22px 42px}
+  .intro{position:relative;margin:0 0 24px;padding:8px 4px 18px;border-bottom:1px solid #29394b}
+  .intro:after{content:"INDOOR CYCLING · TRAINING STUDIO";display:block;margin-top:12px;color:#ffb52e;font-size:.72rem;font-weight:700;letter-spacing:.2em}
+  .intro h1{font-size:clamp(2.8rem,7vw,5rem);letter-spacing:-.025em;line-height:.88;text-shadow:0 8px 30px rgba(0,0,0,.35)}
+  .intro h1 b{color:#ffad19}
+  .intro p{max-width:760px;margin-top:14px;color:#aab8c8;font-size:1.04rem}
+  .card,.setup,.help-card,.block-row,.extra,.mini,.choice,.sel,.fcmax{border:1px solid #293b50}
+  .setup{padding:22px;background:linear-gradient(145deg,rgba(23,39,56,.98),rgba(14,24,36,.98));box-shadow:var(--shadow);gap:20px}
+  .setup-label{font-size:.82rem;letter-spacing:.13em;text-transform:uppercase;color:#b9c7d6}
+  .choice{background:#0b1420;border-radius:15px;min-height:72px;transition:all .18s ease}
+  .choice strong{font-size:1.12rem;letter-spacing:.015em}
+  .choice span{font-size:.78rem}
+  .choice[aria-pressed="true"]{background:linear-gradient(145deg,#49300b,#211a10);border:1px solid #ffad19;box-shadow:inset 0 0 0 1px #ffad19,0 6px 20px rgba(255,157,0,.12)}
+  .choice[aria-pressed="true"] span{color:#ffc45b}
+  .sel,.seed-in input,.fcmax input{background:#0b1420;border-color:#34485f}
+  .summary span{background:#0b1420;border-color:#34485f;color:#dce5ef}
+  .mode-desc{color:#c1cedb}
+  .panel{gap:14px;margin-top:22px}
+  .panel-top{min-height:58px;padding:4px 68px 4px 4px}
+  .status{background:#251d0e;border-color:#ffad19;color:#ffbd45;letter-spacing:.14em}
+  .clock{font-size:1.48rem;color:#aab8c8}
+  .fs-btn{background:#172536;border-color:#34485f}
+  .viz-col{gap:14px}
+  .map-card{height:320px;border:1px solid #31465d;box-shadow:var(--shadow);background:#101b22}
+  .prof-card{padding:16px 16px 12px;border:1px solid #31465d;box-shadow:var(--shadow);background:linear-gradient(155deg,#172638,#0e1824 78%)}
+  .gwrap{height:245px}
+  .route-stats{padding:0 2px 12px;gap:10px}
+  .rs-grade{background:#ffad19;color:#171006;border-radius:10px;font-size:1.65rem}
+  .rs-item .lab{color:#8fa3b8;font-size:.66rem;letter-spacing:.13em}
+  .rs-item .val{font-family:"Barlow Condensed",sans-serif;font-size:1.42rem;color:#f5f8fc}
+  .graph-legend{padding:10px 4px 0;gap:16px;color:#b5c3d2;font-size:.82rem}
+  svg .g-grid{stroke:transparent}
+  svg .g-lab{fill:#9db0c4;font-size:10px}
+  svg .g-grade{fill:#f7f9fc;font-size:12px;paint-order:stroke;stroke:#0b1420;stroke-width:3px;stroke-linejoin:round}
+  svg .g-line-f{stroke:#dbe5ef;stroke-width:1.5;opacity:.5}
+  svg .g-line-d{stroke:#fff;stroke-width:3.4;filter:drop-shadow(0 2px 4px rgba(0,0,0,.65))}
+  svg .g-band{fill:#ffad19;opacity:.13}
+  svg .g-cursor{stroke:#fff;stroke-width:2;stroke-dasharray:3 4}
+  svg .g-rider{fill:#ffad19;stroke:#fff;stroke-width:3;filter:drop-shadow(0 0 8px rgba(255,173,25,.75))}
+  svg .g-bubble{fill:#fff;filter:drop-shadow(0 4px 8px rgba(0,0,0,.35))}
+  svg .g-bubble-t{fill:#101820;font-weight:700}
+  .now{padding:17px 20px;border:1px solid #354a61;background:linear-gradient(110deg,#1b2b3d,#111c29 72%);box-shadow:var(--shadow)}
+  .position{font-size:clamp(3rem,10vw,5.1rem);letter-spacing:.015em;text-shadow:0 5px 22px rgba(0,0,0,.35)}
+  .block-title{color:#b7c5d4}
+  .zone-pill{box-shadow:0 4px 14px rgba(0,0,0,.25);padding:4px 14px}
+  .now-clock .lab,.tile .lab{color:#91a5ba;letter-spacing:.15em}
+  .now-clock .val{font-family:"Barlow Condensed",sans-serif;font-size:clamp(3.2rem,12vw,5rem);color:#ffb52e;text-shadow:0 0 24px rgba(255,173,25,.16)}
+  .tiles{gap:12px}
+  .tile{padding:14px 8px 12px;border:1px solid #2c4056;background:linear-gradient(145deg,#172638,#101a27);box-shadow:0 10px 26px rgba(0,0,0,.2)}
+  .tile .val{font-family:"Barlow Condensed",sans-serif;font-size:clamp(2.5rem,8vw,3.7rem)}
+  .tile .unit{color:#8fa3b8}
+  .tile.hr .val{color:#ff6868}
+  .next-line{margin:2px 2px 0;padding:11px 14px;border:1px solid #2a3c50;border-radius:13px;background:#101a27;color:#aebdcd}
+  .next-line b{color:#fff}
+  .progress{height:12px;background:#26384b}
+  .progress>div{background:linear-gradient(90deg,#ffcf52,#ff8a00);box-shadow:0 0 16px rgba(255,157,0,.42)}
+  .controls{background:linear-gradient(to top,rgba(7,11,17,.99) 76%,transparent);padding-top:18px}
+  .btn{background:#172536;border-color:#354a60;box-shadow:0 8px 22px rgba(0,0,0,.28)}
+  .btn.primary{background:linear-gradient(110deg,#ffd05b,#ff9700);border-color:#ffb52e;color:#171006;box-shadow:0 8px 26px rgba(255,157,0,.25);font-size:2rem}
+  .btn.icon{background:#152334}
+  .extras{gap:10px}
+  .extra{background:linear-gradient(145deg,#172638,#101a27);border-radius:16px;min-height:76px;padding:13px 15px}
+  .extra strong{color:#f3f7fb}
+  .extra small{color:#9eafc1}
+  h2.section{font-size:2rem;letter-spacing:.04em;margin-top:36px}
+  .section-note{color:#9eafc1}
+  .block-row{background:linear-gradient(100deg,#152334,#101a27);border-radius:15px;min-height:64px}
+  .block-row.current{background:linear-gradient(100deg,#3b2a10,#1c1c1a);border-color:#ffad19;box-shadow:inset 4px 0 #ffad19}
+  .block-row.done{opacity:.38}
+  .zone-chip{min-width:48px;text-align:center}
+  .help-grid{gap:12px}
+  .help-card{background:linear-gradient(145deg,#172638,#101a27);box-shadow:0 12px 28px rgba(0,0,0,.18)}
+  .help-card h3{color:#f5f8fc}
+  .help-card ul,.help-card p{color:#aebdcd}
+  .help-card b{color:#fff}
+  .fcmax,.hr-note{background:#111c29;border-color:#2b4056}
+  @media(min-width:860px){
+    .wrap{padding-inline:28px}
+    .setup{padding:24px}
+    .panel{margin-top:26px}
+    .map-card{height:360px}
+    .gwrap{height:270px}
+    .now{padding:20px 24px}
+    .tile{padding:16px 10px 14px}
+  }
+  @media(max-width:560px){
+    .wrap{padding:17px 12px 28px}
+    .intro{padding-bottom:15px}
+    .intro h1{font-size:clamp(2.6rem,12vw,3.5rem)}
+    .intro p{font-size:.94rem}
+    .setup{padding:13px;gap:14px}
+    .choice{min-height:64px}
+    .panel-top{padding-right:56px}
+    .map-card{height:230px}
+    .prof-card{padding:10px 8px 8px}
+    .gwrap{height:180px}
+    .route-stats{gap:4px}
+    .rs-grade{min-width:54px;font-size:1.25rem}
+    .rs-item .lab{font-size:.55rem}
+    .rs-item .val{font-size:1.08rem}
+    .graph-legend{gap:8px;font-size:.7rem}
+    .now{padding:11px 12px}
+    .position{font-size:clamp(2.5rem,10vw,3.7rem)}
+    .now-clock .val{font-size:clamp(2.8rem,12vw,3.8rem)}
+    .tile{padding:9px 3px 8px}
+    .tile .val{font-size:clamp(2rem,8vw,2.8rem)}
+    .tile .lab{font-size:.64rem;letter-spacing:.08em}
+    .controls{gap:6px;padding-inline:10px}
+    .btn.icon{width:48px}
+    .btn.primary{font-size:1.55rem}
+    .extras{grid-template-columns:1fr 1fr}
+  }
+
+</style>
+</head>
+<body>
+<main class="wrap">
+
+  <header class="intro">
+    <h1>Indoor <b>en la estática</b></h1>
+    <p>Para la hora de gimnasio entre semana y el sábado que no deje salir. Elige un puerto y mira cómo subes por su mapa y su perfil de etapa, o deja que la app te prepare una sesión distinta. Aviso en grande 10 segundos antes de cambiar sentado o de pie, y el resto del tiempo, tu música. Tu bici no tiene sensores: la app te guía, tú pones la resistencia.</p>
+  </header>
+
+  <section class="setup card" aria-label="Elegir sesión">
+    <div>
+      <span class="setup-label" id="modeLabel">Sesión</span>
+      <div class="segmented modes" role="group" aria-labelledby="modeLabel">
+        <button type="button" class="choice mode-btn" data-mode="planb" aria-pressed="true">
+          <strong>Plan B</strong><span>Fondo + escaladas</span>
+        </button>
+        <button type="button" class="choice mode-btn" data-mode="suave" aria-pressed="false">
+          <strong>Suave</strong><span>Capada a Z2</span>
+        </button>
+        <button type="button" class="choice mode-btn" data-mode="prueba" aria-pressed="false">
+          <strong>Prueba</strong><span>2 min de test</span>
+        </button>
+        <button type="button" class="choice choice-half mode-btn" data-mode="puerto" aria-pressed="false">
+          <strong>Puerto</strong><span id="portBtnSub">Jaizkibel</span>
+        </button>
+        <button type="button" class="choice choice-half mode-btn" data-mode="aleatoria" aria-pressed="false">
+          <strong>Aleatoria</strong><span>Una distinta cada vez</span>
+        </button>
+      </div>
+    </div>
+
+    <div>
+      <span class="setup-label" id="durationLabel">Duración</span>
+      <div class="segmented" role="group" aria-labelledby="durationLabel">
+        <button type="button" class="choice duration-btn" data-duration="30" aria-pressed="false">
+          <strong>30 min</strong><span>Exprés</span>
+        </button>
+        <button type="button" class="choice duration-btn" data-duration="45" aria-pressed="true">
+          <strong>45 min</strong><span>Con ducha</span>
+        </button>
+        <button type="button" class="choice duration-btn" data-duration="60" aria-pressed="false">
+          <strong>60 min</strong><span>Hora de bici</span>
+        </button>
+      </div>
+      <p class="setup-note" id="durationNote"></p>
+    </div>
+
+    <div class="subbox" id="portBox" hidden>
+      <label class="setup-label" for="portSelect">Puerto</label>
+      <select id="portSelect" class="sel"></select>
+      <div class="subactions">
+        <button type="button" class="mini" id="gpxBtn">Añadir puerto (GPX)</button>
+        <button type="button" class="mini" id="gpxAttachBtn" hidden>Cargar mapa de este puerto (GPX)</button>
+        <button type="button" class="mini" id="portDelBtn" hidden>Quitar este puerto</button>
+      </div>
+      <input type="file" id="gpxFile" hidden>
+      <p class="setup-note" id="portNote" aria-live="polite"></p>
+    </div>
+
+    <div class="subbox" id="randBox" hidden>
+      <span class="setup-label" id="levelLabel">Intensidad</span>
+      <div class="segmented" role="group" aria-labelledby="levelLabel">
+        <button type="button" class="choice level-btn" data-level="suave" aria-pressed="false"><strong>Suave</strong><span>Hasta Z2</span></button>
+        <button type="button" class="choice level-btn" data-level="media" aria-pressed="true"><strong>Media</strong><span>Hasta Z3</span></button>
+        <button type="button" class="choice level-btn" data-level="dura" aria-pressed="false"><strong>Dura</strong><span>Hasta Z4</span></button>
+      </div>
+      <div class="subactions">
+        <button type="button" class="mini" id="rerollBtn">Otra sesión distinta</button>
+        <span class="seed" id="seedLabel"></span>
+        <label class="seed-in">Pedir la nº <input type="number" id="seedInput" inputmode="numeric" min="1" max="99999" placeholder="4821"></label>
+      </div>
+    </div>
+
+    <p class="mode-desc" id="modeDesc"></p>
+    <div class="summary" id="sessionSummary" aria-label="Resumen de la sesión"></div>
+  </section>
+
+  <section class="panel" id="panel" aria-label="Pantalla de la sesión">
+    <div class="panel-top">
+      <div class="status" id="status" aria-live="polite">Listo para empezar</div>
+      <div class="clock num"><span class="clock-done"><b id="elapsed">0:00</b> / <span id="totalTime">45:00</span> · </span>quedan <b id="remaining">45:00</b></div>
+      <button type="button" class="fs-btn" id="fsBtn" aria-label="Pantalla completa" title="Pantalla completa">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+      </button>
+    </div>
+
+    <div class="warn-banner" id="warnBanner" aria-hidden="true"></div>
+
+    <div class="viz-col" id="vizCol">
+      <div class="card map-card" id="mapCard" hidden>
+        <svg id="map" viewBox="0 0 400 250" role="img" aria-label="Mapa del trazado"></svg>
+        <span class="osm" id="osmAttr" hidden>© OpenStreetMap</span>
+      </div>
+      <div class="card prof-card" id="profCard">
+        <div class="route-stats num" id="routeStats" hidden>
+          <span class="rs-grade" id="pGrade">—</span>
+          <div class="rs-item"><div class="lab">Km</div><div class="val" id="pKm">Salida</div></div>
+          <div class="rs-item"><div class="lab">Altitud</div><div class="val" id="pAlt">7 m</div></div>
+          <div class="rs-item"><div class="lab">Desnivel</div><div class="val" id="pGain">+0 m</div></div>
+          <div class="rs-item"><div class="lab">Quedan</div><div class="val" id="pLeft">8,7 km</div></div>
+        </div>
+        <p class="nomap" id="nomap" hidden>Sin mapa de este puerto: carga su GPX en los ajustes y aparecerá encima del perfil.</p>
+        <div class="gwrap" id="gwrap"><svg id="graph" viewBox="0 0 400 190" role="img" aria-label="Perfil de la sesión"></svg></div>
+        <div class="graph-legend">
+          <span id="leg1"><i style="background:var(--z1)"></i>Z1 suave</span>
+          <span id="leg2"><i style="background:var(--z2)"></i>Z2 fondo</span>
+          <span id="leg3"><i style="background:var(--z3)"></i>Z3 tempo</span>
+          <span id="leg4"><i style="background:var(--z4)"></i>Z4 fuerte</span>
+          <span class="legend-standing" id="legStanding"><i class="dot"></i>De pie</span>
+          <span id="hrLegend" hidden><i class="hr-dot"></i>Tu pulso</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="now card">
+      <div class="now-main">
+        <div class="position" id="position">Sentado</div>
+        <div class="block-line">
+          <p class="block-title" id="blockTitle" aria-live="polite">Calentamiento progresivo</p>
+          <span class="zone-pill" id="zonePill">Z1</span>
+        </div>
+      </div>
+      <div class="now-clock num">
+        <div class="lab">Cambio en</div>
+        <div class="val" id="blockClock">5:00</div>
+      </div>
+    </div>
+
+    <div class="tiles num">
+      <div class="tile card tile-cad">
+        <div class="lab">Cadencia</div>
+        <div class="val" id="cadence">80–90</div>
+        <div class="unit">rpm</div>
+      </div>
+      <div class="tile card tile-res">
+        <div class="lab">Resistencia</div>
+        <div class="val" id="resistance">3→5</div>
+        <div class="unit">de 10</div>
+      </div>
+      <div class="tile card tile-hr hr">
+        <div class="lab">Pulso <span id="hrZone"></span></div>
+        <div class="val" id="hrValue">––</div>
+        <div class="unit">ppm</div>
+      </div>
+    </div>
+
+    <p class="next-line" id="nextLine"></p>
+    <div class="progress" aria-hidden="true"><div id="progressBar"></div></div>
+  </section>
+
+  <div class="controls" aria-label="Controles de la sesión">
+    <button type="button" class="btn icon" id="prevBtn" aria-label="Bloque anterior" title="Bloque anterior">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/><path d="M6 5v14"/></svg><span class="btn-label">Anterior</span>
+    </button>
+    <button type="button" class="btn primary" id="startBtn">Empezar</button>
+    <button type="button" class="btn icon" id="nextBtn" aria-label="Bloque siguiente" title="Bloque siguiente">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/><path d="M18 5v14"/></svg><span class="btn-label">Saltar</span>
+    </button>
+    <button type="button" class="btn icon" id="resetBtn" aria-label="Terminar y volver" title="Terminar y volver">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="btn-label" id="endLabel">Terminar</span>
+    </button>
+  </div>
+
+  <div class="extras">
+    <button type="button" class="extra" id="hrBtn">
+      <strong id="hrBtnTitle">Conectar pulsómetro</strong>
+      <small id="hrBtnSub">Solo banda Bluetooth o dual, en Chrome</small>
+    </button>
+    <button type="button" class="extra" id="beepBtn" aria-pressed="true">
+      <strong id="beepBtnTitle">Pitido: activado</strong>
+      <small>Un pitido breve con el aviso de 10 s</small>
+    </button>
+    <a class="extra" href="https://open.spotify.com/playlist/58KeFPOsF73mlSUzV3DN8Z" target="_blank" rel="noopener">
+      <strong>Abrir Spotify</strong>
+      <small>«Novedades del viernes» · tu música, sin voz encima</small>
+    </a>
+    <button type="button" class="extra" id="wakeBtn" aria-pressed="true">
+      <strong id="wakeBtnTitle">Pantalla encendida</strong>
+      <small id="wakeBtnSub">Evita que se apague pedaleando</small>
+    </button>
+    <button type="button" class="extra" id="tilesBtn" aria-pressed="true">
+      <strong id="tilesBtnTitle">Mapa con calles: sí</strong>
+      <small>Descarga el mapa de OpenStreetMap; sin datos queda solo el trazado</small>
+    </button>
+  </div>
+
+  <p class="hr-note" id="hrNote">
+    <b>Pulsómetro:</b> solo se conecta una banda Bluetooth (o dual). Si tu reloj Suunto no sale en la lista, es que no emite
+    pulso por Bluetooth: comprueba sus ajustes. Una banda solo ANT+ tampoco aparecerá. Sin banda, graba la sesión
+    en el reloj y guíate por la zona, la cadencia y la resistencia de cada bloque.
+  </p>
+
+  <label class="fcmax">
+    Tu FC máxima (opcional, para marcar la zona del pulso):
+    <input type="number" id="fcMax" inputmode="numeric" min="120" max="220" placeholder="ej. 165">
+    <span>ppm</span>
+  </label>
+
+  <h2 class="section">La sesión, bloque a bloque</h2>
+  <p class="section-note">Toca un bloque para saltar directamente a él.</p>
+  <div class="blocks" id="blockList"></div>
+
+  <h2 class="section">Antes de pedalear</h2>
+  <div class="help-grid">
+    <section class="help-card card">
+      <h3>El ritual de 1 minuto</h3>
+      <ul>
+        <li>Elige <b>sesión</b> y duración. Si eliges <b>Puerto</b>, escoge cuál; con <b>Aleatoria</b>, la intensidad.</li>
+        <li>Si vas a usar banda de pulso, <b>conéctala antes de empezar</b>: en modo gimnasio ese botón no se ve.</li>
+        <li>Abre <b>Spotify</b> y deja la música sonando.</li>
+        <li>Pulsa <b>Empezar</b>: 5 segundos de cuenta atrás con pitidos y la pantalla pasa a modo gimnasio. El botón de la esquina la pone a pantalla completa.</li>
+        <li>10 segundos antes de pasar de pie a sentado (o al revés) sale un aviso en grande con un pitido, y vibra si tu móvil puede. «Sentado o alternando» cuenta como sentado.</li>
+        <li><b>Terminar</b> pide un segundo toque si hay sesión en marcha, para que un roce no la borre.</li>
+      </ul>
+    </section>
+
+    <section class="help-card card">
+      <h3>Puertos, mapa y perfil</h3>
+      <ul>
+        <li>El <b>perfil de etapa</b> se colorea según la dureza: lo ya recorrido en color fuerte y lo que queda en tono suave. La pendiente de cada tramo sale de las altitudes.</li>
+        <li>La app <b>no mide nada de tu bici</b>: avanza por tiempo y la resistencia la pones tú con la rueda.</li>
+        <li>Para el mapa necesitas el <b>GPX</b> del puerto (por ejemplo, el de una salida tuya recortada a la subida). Con «Añadir puerto» se crean perfil y mapa a la vez. Con «Cargar mapa» solo se añade el trazado a un puerto que ya tienes. El GPX debe traer altitud para crear un puerto nuevo.</li>
+        <li>En rampas del 7 % o más alterna unos 2 min de pie y 45 s sentado, para no encadenar 10 minutos de pie.</li>
+        <li>El mapa con calles se descarga de OpenStreetMap si hay datos y la página lo permite; si no, ves el trazado sobre fondo liso.</li>
+      </ul>
+    </section>
+
+    <section class="help-card card">
+      <h3>Zonas y resistencia</h3>
+      <ul>
+        <li><b>Resistencia 1–3:</b> soltar piernas. <b>4–6:</b> fondo sostenible. <b>7–8:</b> escalada. <b>9–10:</b> casi no gira; no hace falta llegar.</li>
+        <li><b>Zonas Z1–Z4 de la sesión</b> son una guía de esfuerzo, no una medida. Con pulso conectado y tu FC máxima, la app marca la zona de tu pulso así: Z1 menos del 60 %, Z2 60–70 %, Z3 70–80 %, Z4 desde el 80 %. Son cortes genéricos; si tu reloj usa otros, guíate por los tuyos.</li>
+        <li>Una flecha ▲ o ▼ junto a tu zona indica que vas por encima o por debajo de la del bloque.</li>
+      </ul>
+      <p>La zona manda sobre el número: ajusta la rueda hasta que el esfuerzo encaje. Si aparece dolor, mareo o una molestia rara, para.</p>
+    </section>
+  </div>
+
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------- Persistencia ligera (nunca debe romper la app) ---------- */
+  var LS = {
+    get: function(k, d){
+      try{ var v = localStorage.getItem("indoor." + k); return v === null ? d : JSON.parse(v); }
+      catch(e){ return d; }
+    },
+    set: function(k, v){
+      try{ localStorage.setItem("indoor." + k, JSON.stringify(v)); }catch(e){ /* sin almacenamiento */ }
+    }
+  };
+  function now(){ return Date.now(); }
+
+  /* ---------- Plantillas fijas ---------- */
+  // min, title, position, cadence, resistance label, zone, intensity 0-100
+  var TEMPLATES = {
+    "30": [
+      {min:4, title:"Calentamiento progresivo", pos:"Sentado", cad:"80–90",  res:"3→5", zone:1, inten:35},
+      {min:3, title:"Ritmo de fondo",           pos:"Sentado", cad:"90–95",  res:"5",   zone:2, inten:55},
+      {min:2, title:"Escalada suave",           pos:"De pie",  cad:"65–75",  res:"7",   zone:3, inten:72},
+      {min:2, title:"Recuperación activa",      pos:"Sentado", cad:"85–90",  res:"4",   zone:2, inten:48},
+      {min:3, title:"Tempo",                    pos:"Sentado", cad:"90–100", res:"6",   zone:3, inten:75},
+      {min:2, title:"De pie, peso en los pedales", pos:"De pie", cad:"70–80", res:"7",  zone:3, inten:78},
+      {min:2, title:"Fondo tranquilo",          pos:"Sentado", cad:"85–95",  res:"4",   zone:2, inten:52},
+      {min:2, title:"Cadencia alta",            pos:"Sentado", cad:"95–105", res:"6",   zone:4, inten:88},
+      {min:2, title:"Escalada",                 pos:"De pie",  cad:"65–75",  res:"8",   zone:4, inten:90},
+      {min:2, title:"Recuperación activa",      pos:"Sentado", cad:"85–90",  res:"4",   zone:2, inten:48},
+      {min:3, title:"Último ritmo",             pos:"Sentado", cad:"90–100", res:"6",   zone:3, inten:72},
+      {min:3, title:"Vuelta a la calma",        pos:"Sentado", cad:"75–85",  res:"2",   zone:1, inten:28}
+    ],
+    "45": [
+      {min:5, title:"Calentamiento progresivo", pos:"Sentado", cad:"80–90",  res:"3→5", zone:1, inten:35},
+      {min:3, title:"Ritmo de fondo",           pos:"Sentado", cad:"90–95",  res:"5",   zone:2, inten:55},
+      {min:2, title:"Escalada suave",           pos:"De pie",  cad:"65–75",  res:"7",   zone:3, inten:72},
+      {min:3, title:"Recuperación activa",      pos:"Sentado", cad:"85–90",  res:"4",   zone:2, inten:48},
+      {min:3, title:"Tempo",                    pos:"Sentado", cad:"90–100", res:"6",   zone:3, inten:75},
+      {min:2, title:"De pie, peso en los pedales", pos:"De pie", cad:"70–80", res:"7",  zone:3, inten:78},
+      {min:3, title:"Fondo tranquilo",          pos:"Sentado", cad:"85–95",  res:"4",   zone:2, inten:52},
+      {min:3, title:"Cadencia alta",            pos:"Sentado", cad:"95–105", res:"6",   zone:4, inten:88},
+      {min:2, title:"Escalada",                 pos:"De pie",  cad:"65–75",  res:"8",   zone:4, inten:90},
+      {min:3, title:"Recuperación activa",      pos:"Sentado", cad:"85–90",  res:"4",   zone:2, inten:48},
+      {min:3, title:"Tempo",                    pos:"Sentado", cad:"90–100", res:"6",   zone:3, inten:75},
+      {min:2, title:"Escalada final",           pos:"De pie",  cad:"65–75",  res:"8",   zone:4, inten:92},
+      {min:3, title:"Fondo tranquilo",          pos:"Sentado", cad:"85–95",  res:"4",   zone:2, inten:50},
+      {min:3, title:"Último ritmo",             pos:"Sentado", cad:"90–100", res:"6",   zone:3, inten:72},
+      {min:2, title:"De pie suave, soltando",   pos:"De pie",  cad:"70–80",  res:"5",   zone:2, inten:55},
+      {min:3, title:"Vuelta a la calma",        pos:"Sentado", cad:"75–85",  res:"2",   zone:1, inten:28}
+    ],
+    "60": [
+      {min:6, title:"Calentamiento progresivo", pos:"Sentado", cad:"80–90",  res:"3→5", zone:1, inten:35},
+      {min:5, title:"Ritmo de fondo",           pos:"Sentado", cad:"90–95",  res:"5",   zone:2, inten:55},
+      {min:3, title:"Escalada suave",           pos:"De pie",  cad:"65–75",  res:"7",   zone:3, inten:72},
+      {min:5, title:"Fondo tranquilo",          pos:"Sentado", cad:"85–95",  res:"4",   zone:2, inten:50},
+      {min:4, title:"Tempo",                    pos:"Sentado", cad:"90–100", res:"6",   zone:3, inten:75},
+      {min:3, title:"De pie, peso en los pedales", pos:"De pie", cad:"70–80", res:"7",  zone:3, inten:78},
+      {min:4, title:"Fondo tranquilo",          pos:"Sentado", cad:"85–95",  res:"4",   zone:2, inten:52},
+      {min:3, title:"Cadencia alta",            pos:"Sentado", cad:"95–105", res:"6",   zone:4, inten:88},
+      {min:3, title:"Escalada",                 pos:"De pie",  cad:"65–75",  res:"8",   zone:4, inten:90},
+      {min:4, title:"Recuperación activa",      pos:"Sentado", cad:"85–90",  res:"4",   zone:2, inten:48},
+      {min:4, title:"Tempo",                    pos:"Sentado", cad:"90–100", res:"6",   zone:3, inten:75},
+      {min:3, title:"Escalada final",           pos:"De pie",  cad:"65–75",  res:"8",   zone:4, inten:92},
+      {min:5, title:"Fondo tranquilo",          pos:"Sentado", cad:"85–95",  res:"4",   zone:2, inten:50},
+      {min:3, title:"Último ritmo",             pos:"Sentado", cad:"90–100", res:"6",   zone:3, inten:72},
+      {min:2, title:"De pie suave, soltando",   pos:"De pie",  cad:"70–80",  res:"5",   zone:2, inten:55},
+      {min:3, title:"Vuelta a la calma",        pos:"Sentado", cad:"75–85",  res:"2",   zone:1, inten:28}
+    ]
+  };
+
+  var TEST = [
+    {sec:20, title:"Calentamiento",       pos:"Sentado", cad:"80–90",  res:"4", zone:1, inten:35},
+    {sec:20, title:"Escalada de prueba",  pos:"De pie",  cad:"65–75",  res:"7", zone:3, inten:75},
+    {sec:20, title:"Cadencia alta",       pos:"Sentado", cad:"95–105", res:"6", zone:4, inten:88},
+    {sec:20, title:"De pie otra vez",     pos:"De pie",  cad:"70–80",  res:"7", zone:3, inten:78},
+    {sec:20, title:"Fondo tranquilo",     pos:"Sentado", cad:"85–95",  res:"4", zone:2, inten:52},
+    {sec:20, title:"Vuelta a la calma",   pos:"Sentado", cad:"75–85",  res:"2", zone:1, inten:28}
+  ];
+
+  var STATIC_DESCRIPTIONS = {
+    planb:  "Fondo con escaladas de pie y toques en Z4. Para el sábado que no deje salir o el día que quieras apretar sin salirte del plan.",
+    suave:  "La misma estructura, capada a Z2 y con menos resistencia. Para el viernes suave y llegar fresco a la salida larga del sábado.",
+    prueba: "Seis bloques de 20 segundos para comprobar el aviso de 10 segundos antes del cambio, la cuenta atrás y el pulsómetro antes de llevarlo al gimnasio.",
+    aleatoria: "Una sesión distinta cada vez, generada al azar con calentamiento y vuelta a la calma. Nunca más de 2,5 minutos seguidos de pie. Si te gusta una, apunta su número y vuelve a pedirla."
+  };
+
+  var DURATION_NOTES = {
+    "30": "Exprés: media hora de bici y margen de sobra dentro de tu hora de gimnasio.",
+    "45": "La que mejor encaja entre semana: 45 min de bici y margen para ducharte.",
+    "60": "Hora completa de bici: para el sábado malo o un día sin prisa. Contando la ducha, se pasa de la hora."
+  };
+
+  var ZONE_COLORS = {1:"var(--z1)", 2:"var(--z2)", 3:"var(--z3)", 4:"var(--z4)"};
+
+  /* ---------- Puertos ---------- */
+  // Jaizkibel desde Hondarribia (altimetría de Altigraphs). La pendiente de
+  // cada tramo se calcula a partir de las altitudes: una sola fuente de verdad.
+  var BUILTIN_PORTS = [{
+    id:"jaizkibel", name:"Jaizkibel · Hondarribia", startAlt:7, src:"Altigraphs", builtin:true,
+    segs:[
+      {dist:1,   altEnd:43},  {dist:1, altEnd:90},  {dist:1, altEnd:153},
+      {dist:1,   altEnd:196}, {dist:1, altEnd:179}, {dist:1, altEnd:270},
+      {dist:1,   altEnd:342}, {dist:1, altEnd:405}, {dist:0.7, altEnd:453}
+    ]
+  }, {
+  id:"jaizkibel-final", name:"Jaizkibel · últimos 3,6 km", startAlt:184, src:"GPX del repositorio WattsinCycling/climbs", builtin:true,
+    coords:[[43.36986,-1.83239],[43.36973,-1.83269],[43.36836,-1.83186],[43.36836,-1.83186],[43.36836,-1.83186],[43.36836,-1.83186],[43.36836,-1.83186],[43.36679,-1.83065],[43.36679,-1.83065],[43.36679,-1.83065],[43.36679,-1.83065],[43.36679,-1.83065],[43.36679,-1.83065],[43.36679,-1.83065],[43.36656,-1.83071],[43.36648,-1.83116],[43.36622,-1.83144],[43.36599,-1.83134],[43.36574,-1.8311],[43.36563,-1.83069],[43.36559,-1.82971],[43.36559,-1.82971],[43.36559,-1.82971],[43.36553,-1.82947],[43.36519,-1.82936],[43.36508,-1.8297],[43.36497,-1.83041],[43.36497,-1.83041],[43.36486,-1.83065],[43.36469,-1.83085],[43.36444,-1.83107],[43.36423,-1.83135],[43.36396,-1.83176],[43.36362,-1.83233],[43.36362,-1.83233],[43.36352,-1.83255],[43.36353,-1.833],[43.36384,-1.83363],[43.36384,-1.83363],[43.36391,-1.83386],[43.36384,-1.83438],[43.36369,-1.83459],[43.36337,-1.83468],[43.36241,-1.83446],[43.36241,-1.83446],[43.36241,-1.83446],[43.36241,-1.83446],[43.36199,-1.83451],[43.36152,-1.83469],[43.36152,-1.83469],[43.36124,-1.83483],[43.36098,-1.83503],[43.36081,-1.83521],[43.35999,-1.83639],[43.35999,-1.83639],[43.35999,-1.83639],[43.35999,-1.83639],[43.35979,-1.83684],[43.35979,-1.83684],[43.35981,-1.83752],[43.35981,-1.83752],[43.35951,-1.83841],[43.35951,-1.83841],[43.35937,-1.83878],[43.35931,-1.83934],[43.35931,-1.83934],[43.35919,-1.83958],[43.35865,-1.83985],[43.35865,-1.83985],[43.35833,-1.84001],[43.35706,-1.84059],[43.35706,-1.84059],[43.35706,-1.84059],[43.35706,-1.84059],[43.35706,-1.84059],[43.35672,-1.84072],[43.3562,-1.84083],[43.3562,-1.84083],[43.35592,-1.84094],[43.35471,-1.84164],[43.35471,-1.84164],[43.35471,-1.84164],[43.35471,-1.84164],[43.35471,-1.84164],[43.35454,-1.84176],[43.35264,-1.84336],[43.35264,-1.84336],[43.35264,-1.84336],[43.35264,-1.84336],[43.35264,-1.84336],[43.35264,-1.84336],[43.35264,-1.84336],[43.35264,-1.84336],[43.35236,-1.8436],[43.35225,-1.84383],[43.35211,-1.84421],[43.35196,-1.84458],[43.35185,-1.84484],[43.35155,-1.84519],[43.35102,-1.84572],[43.35102,-1.84572],[43.35044,-1.84625],[43.35044,-1.84625],[43.35044,-1.84625],[43.35034,-1.84636],[43.35032,-1.84744],[43.35032,-1.84744],[43.3503,-1.84766],[43.35023,-1.84786],[43.34989,-1.84853],[43.34989,-1.84853],[43.34988,-1.84895],[43.35001,-1.84917],[43.35025,-1.84943],[43.35048,-1.84971],[43.35064,-1.84988],[43.35074,-1.85088],[43.35074,-1.85088],[43.35075,-1.85125],[43.35075,-1.85132]],
+    segs:[{"dist":0.5,"altEnd":227},{"dist":0.5,"altEnd":286},{"dist":0.5,"altEnd":312},{"dist":0.5,"altEnd":349},{"dist":0.5,"altEnd":385},{"dist":0.5,"altEnd":408},{"dist":0.63,"altEnd":451}]
+  }];
+  // Biblioteca de puertos míticos. Las cifras generales son de referencia;
+  // el perfil por kilómetros es orientativo hasta adjuntar un GPX real.
+  function makeReferencePort(id, name, km, gain, summit, start, shape){
+    var count = Math.ceil(km), weights = [], sum = 0, segs = [], alt = start;
+    for(var i=0;i<count;i++){
+      var dist = Math.min(1, km-i);
+      var w = shape[i % shape.length] * dist;
+      weights.push(w); sum += w;
+    }
+    for(var j=0;j<count;j++){
+      var dist = Math.min(1, km-j);
+      alt += gain * weights[j] / sum;
+      segs.push({dist:dist, altEnd:Math.round(alt)});
+    }
+    segs[segs.length-1].altEnd = summit;
+    return {id:id, name:name, startAlt:start, segs:segs, src:"Datos de referencia; perfil orientativo, sin GPX", builtin:true};
+  }
+  var LEGENDARY_PORTS = [
+    makeReferencePort("tourmalet", "Col du Tourmalet · Luz-Saint-Sauveur", 18.8, 1436, 2115, 679, [0.72,0.88,0.94,1.08,0.95,0.92,1.02,1.08,1.12,0.78,0.95,1.03,1.12,1.08,0.96,1.12,1.02,1.18,1.25]),
+    makeReferencePort("alpe-huez", "Alpe d'Huez · Bourg-d'Oisans", 13.9, 1109, 1860, 751, [0.9,1.1,1.2,0.95,1.08,1.15,0.9,1.0,1.12,1.05,0.88,1.1,1.0,1.15]),
+    makeReferencePort("ventoux", "Mont Ventoux · Bédoin", 21.2, 1577, 1909, 332, [0.75,0.9,0.95,1.05,1.08,1.0,1.12,1.05,0.98,1.0,0.9,0.8,0.92,1.05,1.1,1.08,1.0,1.15,1.08,1.12,1.0,1.05]),
+    makeReferencePort("angliru", "Alto de l'Angliru · La Vega", 12.5, 1257, 1573, 316, [0.45,0.65,0.8,0.9,1.0,1.05,1.15,1.2,1.25,1.35,1.45,1.55,1.65]),
+    makeReferencePort("stelvio", "Passo dello Stelvio · Prato allo Stelvio", 25.2, 1870, 2758, 888, [0.8,0.85,0.9,0.95,1.0,1.05,1.1,1.05,1.0,0.95,1.0,1.05,1.1,1.15,1.1,1.05,1.0,0.95,1.05,1.1,1.15,1.1,1.05,1.0,1.1,1.15]),
+    makeReferencePort("lagos", "Lagos de Covadonga · Covadonga", 12.4, 919, 1124, 205, [0.8,0.95,1.05,0.9,0.55,0.15,1.15,1.25,1.35,1.15,0.95,1.2,1.35]),
+    makeReferencePort("galibier", "Col du Galibier · Valloire", 18.1, 1233, 2642, 1409, [0.75,0.85,0.95,1.0,1.05,1.0,1.1,1.05,0.95,1.0,1.05,1.1,1.05,1.0,1.1,1.05,1.15,1.25,1.3]),
+    makeReferencePort("aubisque", "Col d'Aubisque · Laruns", 17.0, 1198, 1709, 511, [0.65,0.8,0.9,1.0,1.2,1.3,1.25,1.1,0.9,1.05,1.15,1.05,1.0,1.1,1.15,1.1,1.0]),
+    makeReferencePort("mortirolo", "Passo del Mortirolo · Mazzo di Valtellina", 11.3, 1295, 1852, 557, [0.9,1.0,1.1,1.25,1.2,1.15,1.05,1.15,1.25,1.2,1.3,1.35]),
+    makeReferencePort("zoncolan", "Monte Zoncolan · Ovaro", 9.8, 1182, 1730, 548, [0.55,0.7,0.85,1.0,1.15,1.25,1.35,1.45,1.55,1.7]),
+    makeReferencePort("luz-ardiden", "Luz Ardiden · Luz-Saint-Sauveur", 17.7, 1010, 1720, 710, [0.7,0.85,0.95,1.0,1.05,1.0,0.95,1.05,1.1,1.0,0.95,1.05,1.1,1.0,1.05,1.1,1.15,1.2]),
+    makeReferencePort("croix-de-fer", "Col de la Croix de Fer · Saint-Jean-de-Maurienne", 29.1, 1520, 2067, 547, [0.7,0.8,0.9,1.0,1.05,1.1,1.05,0.9,0.8,0.95,1.05,1.1,1.15,1.0,0.9,0.85,1.0,1.1,1.05,0.95,1.0,1.1,1.05,0.95,1.0,1.1,1.05,1.0,1.15,1.2]),
+    makeReferencePort("izoard", "Col d'Izoard · Briançon", 19.1, 1132, 2360, 1228, [0.75,0.85,0.95,1.05,1.1,1.05,0.95,0.9,1.0,1.05,1.1,1.15,1.05,0.95,1.0,1.1,1.15,1.2,1.25,1.3]),
+    makeReferencePort("loze", "Col de la Loze · Méribel", 22.8, 1681, 2266, 585, [0.65,0.8,0.9,1.0,1.05,1.1,1.0,0.9,1.0,1.1,1.2,1.1,1.0,1.05,1.15,1.2,1.1,1.05,1.15,1.2,1.3,1.4,1.5])
+  ];
+  var userPorts = LS.get("ports", []);
+  var ports = [];
+
+  function decoratePort(p){
+    var alt = p.startAlt, km = 0, min = alt, max = alt, hardest = null;
+    p.segs.forEach(function(s, i){
+      s.altStart = alt; s.kmStart = km; km += s.dist; s.kmEnd = km;
+      s.grade = (s.altEnd - alt) / (s.dist * 1000) * 100;
+      var whole = Math.abs(s.kmEnd - Math.round(s.kmEnd)) < 0.001;
+      s.lab = whole ? "Km " + Math.round(s.kmEnd)
+            : (i === p.segs.length - 1 ? "Tramo final" : "Km " + fmtDec(s.kmEnd));
+      alt = s.altEnd;
+      if(alt < min) min = alt;
+      if(alt > max) max = alt;
+      if(!hardest || s.grade > hardest.grade) hardest = s;
+    });
+    p.totalKm = km; p.topAlt = alt; p.gain = alt - p.startAlt;
+    p.avg = p.gain / (km * 10);
+    p.hardest = hardest;
+    p.shortName = p.name.split(" · ")[0];
+    p.amin = Math.max(0, Math.floor((min - 10) / 50) * 50);
+    p.amax = max + (max - p.amin) * 0.07;
+    var range = p.amax - p.amin;
+    p.gridStep = range > 600 ? 200 : (range > 250 ? 100 : 50);
+    if(p.builtin && !p.coords) p.coords = LS.get("coords_" + p.id, null);
+    return p;
+  }
+
+  function rebuildPorts(){
+    ports = BUILTIN_PORTS.concat(LEGENDARY_PORTS, userPorts).map(decoratePort);
+  }
+  function savePorts(){
+    LS.set("ports", userPorts.map(function(p){
+      return {id:p.id, name:p.name, startAlt:p.startAlt, coords:p.coords || null,
+        segs:p.segs.map(function(s){ return {dist:s.dist, altEnd:s.altEnd}; })};
+    }));
+  }
+  function currentPort(){
+    for(var i = 0; i < ports.length; i++){ if(ports[i].id === portId) return ports[i]; }
+    portId = ports[0].id;
+    return ports[0];
+  }
+
+  /* ---------- GPX ---------- */
+  function haversine(a, b){
+    var R = 6371000, toRad = Math.PI / 180;
+    var dLat = (b.lat - a.lat) * toRad, dLon = (b.lon - a.lon) * toRad;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(a.lat * toRad) * Math.cos(b.lat * toRad) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+
+  function parseGpx(text, fallbackName){
+    var doc = new DOMParser().parseFromString(text, "application/xml");
+    if(doc.getElementsByTagName("parsererror").length) throw new Error("El archivo no es un GPX válido.");
+    var nodes = doc.getElementsByTagName("trkpt");
+    if(!nodes.length) nodes = doc.getElementsByTagName("rtept");
+    var pts = [], lastEle = NaN, i;
+    for(i = 0; i < nodes.length; i++){
+      var n = nodes[i];
+      var lat = parseFloat(n.getAttribute("lat")), lon = parseFloat(n.getAttribute("lon"));
+      if(isNaN(lat) || isNaN(lon)) continue;
+      var eNode = n.getElementsByTagName("ele")[0];
+      var ele = eNode ? parseFloat(eNode.textContent) : NaN;
+      if(isNaN(ele)) ele = lastEle; else lastEle = ele;
+      pts.push({lat:lat, lon:lon, ele:ele});
+    }
+    if(pts.length < 10) throw new Error("El GPX trae muy pocos puntos.");
+    var d = [0];
+    for(i = 1; i < pts.length; i++) d.push(d[i - 1] + haversine(pts[i - 1], pts[i]));
+    var total = d[d.length - 1];
+    if(total < 500) throw new Error("El recorrido mide menos de 500 m.");
+    var nameNode = doc.getElementsByTagName("name")[0];
+    var name = (nameNode && nameNode.textContent.trim()) || fallbackName || "Puerto";
+    var hasEle = !isNaN(pts[0].ele);
+    if(hasEle){ // los primeros puntos sin altitud toman la primera conocida
+      var first = NaN;
+      for(i = 0; i < pts.length; i++){ if(!isNaN(pts[i].ele)){ first = pts[i].ele; break; } }
+      for(i = 0; i < pts.length && isNaN(pts[i].ele); i++) pts[i].ele = first;
+    } else {
+      for(i = 0; i < pts.length; i++){ if(!isNaN(pts[i].ele)){ hasEle = true; break; } }
+      if(hasEle){
+        var f0 = pts.filter(function(p){ return !isNaN(p.ele); })[0].ele;
+        for(i = 0; i < pts.length && isNaN(pts[i].ele); i++) pts[i].ele = f0;
+      }
+    }
+    return {name:name, pts:pts, d:d, total:total, hasEle:hasEle};
+  }
+
+  function smoothEle(pts, d){
+    var n = pts.length, ps = [0], out = [], lo = 0, hi = 0, i;
+    for(i = 0; i < n; i++) ps.push(ps[i] + pts[i].ele);
+    for(i = 0; i < n; i++){
+      while(d[i] - d[lo] > 60) lo++;
+      if(hi < i) hi = i;
+      while(hi < n - 1 && d[hi + 1] - d[i] <= 60) hi++;
+      out.push((ps[hi + 1] - ps[lo]) / (hi - lo + 1));
+    }
+    return out;
+  }
+
+  function sampleCoords(g){
+    var N = 220, out = [], j = 0, i;
+    for(i = 0; i < N; i++){
+      var target = g.total * i / (N - 1);
+      while(j < g.d.length - 1 && g.d[j] < target) j++;
+      var p = g.pts[j];
+      out.push([Math.round(p.lat * 1e5) / 1e5, Math.round(p.lon * 1e5) / 1e5]);
+    }
+    return out;
+  }
+
+  function portFromGpx(g){
+    var ele = smoothEle(g.pts, g.d), j = 0;
+    function eleAt(dist){
+      while(j < g.d.length - 1 && g.d[j] < dist) j++;
+      return ele[j];
+    }
+    var step = g.total < 3000 ? 500 : 1000, cuts = [], b;
+    for(b = step; b < g.total - 50; b += step) cuts.push(b);
+    cuts.push(g.total);
+    var segs = [], prev = 0;
+    cuts.forEach(function(c){
+      segs.push({dist:(c - prev) / 1000, altEnd:Math.round(eleAt(c))});
+      prev = c;
+    });
+    j = 0;
+    return {
+      id:"u" + now(), name:g.name, startAlt:Math.round(eleAt(0)), segs:segs,
+      coords:sampleCoords(g)
+    };
+  }
+
+  /* ---------- Generadores de sesión ---------- */
+  function fmtGrade(grade){
+    return (grade < 0 ? "−" : "") + fmtDec(Math.abs(grade)) + " %";
+  }
+
+  function buildPuerto(port, durationMin){
+    var warmSec = (durationMin === 30 ? 4 : durationMin === 45 ? 5 : 6) * 60;
+    var climbSec = durationMin * 60 - 2 * warmSec;
+    // Cada tramo dura según su distancia y su dureza: el cursor frena en las rampas.
+    var weights = port.segs.map(function(s){
+      return s.dist * (1 + Math.max(s.grade, -1) / 10);
+    });
+    var wt = weights.reduce(function(a, b){ return a + b; }, 0);
+    var secs = weights.map(function(w){ return Math.round(w / wt * climbSec); });
+    secs[secs.length - 1] += climbSec - secs.reduce(function(a, b){ return a + b; }, 0);
+
+    var out = [{
+      sec:warmSec, kind:"warm", title:"Calentamiento · salida",
+      pos:"Sentado", cad:"80–90", res:"3→5", zone:1, inten:35
+    }];
+    var stand = null; // fase de pie/sentado, continua a través de tramos duros seguidos
+    port.segs.forEach(function(s, si){
+      var g = s.grade, base, chunks;
+      if(g < 7) stand = null;
+      if(g < 0){
+        base = {pos:"Sentado", cad:"85–95", res:"2–3", zone:1, inten:30};
+        chunks = [{sec:secs[si], pos:"Sentado"}];
+      } else if(g < 5){
+        base = {pos:"Sentado", cad:"85–95", res:"5–6", zone:2, inten:58};
+        chunks = [{sec:secs[si], pos:"Sentado"}];
+      } else if(g < 7){
+        base = {pos:"Alterna", cad:"75–85", res:"6–7", zone:3, inten:76};
+        chunks = [{sec:secs[si], pos:"Alterna"}];
+      } else {
+        base = {pos:"De pie", cad:"60–70", res:"7–8", zone:4, inten:92};
+        if(!stand) stand = {pos:"De pie", left:120};
+        chunks = standChunks(secs[si], stand);
+      }
+      var total = secs[si], acc = 0;
+      chunks.forEach(function(c, ci){
+        var f0 = acc / total, f1 = (acc + c.sec) / total;
+        acc += c.sec;
+        var sit = base.pos === "De pie" && c.pos === "Sentado";
+        var title = g < 0 ? s.lab + " · descanso, " + fmtGrade(g)
+          : base.pos === "De pie" ? s.lab + " · rampa del " + fmtGrade(g)
+          : s.lab + " · " + fmtGrade(g);
+        out.push({
+          sec:c.sec, kind:"km", si:si, first:ci === 0, lab:s.lab, grade:g,
+          kmStart:s.kmStart + s.dist * f0, kmEnd:s.kmStart + s.dist * f1,
+          altStart:s.altStart + (s.altEnd - s.altStart) * f0,
+          altEnd:s.altStart + (s.altEnd - s.altStart) * f1,
+          title:title, pos:c.pos,
+          cad:sit ? "70–80" : base.cad, res:base.res, zone:base.zone,
+          inten:sit ? 84 : base.inten
+        });
+      });
+    });
+    out.push({
+      sec:warmSec, kind:"cool", title:"Vuelta a la calma · cima",
+      pos:"Sentado", cad:"75–85", res:"2", zone:1, inten:28
+    });
+    return out;
+  }
+
+  // De pie unos 2 min, sentado 45 s y otra vez, sin cortar la fase al cambiar de tramo.
+  // Se evitan los trozos de menos de 25 s para que el aviso no parpadee.
+  function standChunks(sec, st){
+    function flip(){
+      st.pos = st.pos === "De pie" ? "Sentado" : "De pie";
+      st.left = st.pos === "De pie" ? 120 : 45;
+    }
+    if(st.left < 25) flip();
+    var out = [], left = sec;
+    while(left > 0){
+      var len = Math.min(st.left, left);
+      if(left - len > 0 && left - len < 25) len = left;
+      out.push({sec:len, pos:st.pos});
+      left -= len;
+      st.left -= len;
+      if(st.left <= 0) flip();
+    }
+    return out;
+  }
+
+  /* Aleatoria: misma semilla, misma sesión. */
+  function mulberry32(a){
+    return function(){
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  var ZDEF = {
+    1:{sit:{cad:"80–90",  res:"2–3", inten:30}, stand:{cad:"70–80", res:"3", inten:34}},
+    2:{sit:{cad:"85–95",  res:"4",   inten:52}, stand:{cad:"70–80", res:"5", inten:55}},
+    3:{sit:{cad:"90–100", res:"6",   inten:75}, stand:{cad:"70–80", res:"7", inten:78}},
+    4:{sit:{cad:"95–105", res:"6",   inten:88}, stand:{cad:"65–75", res:"8", inten:90}}
+  };
+  function blk(sec, title, zone, standing){
+    var d = ZDEF[zone][standing ? "stand" : "sit"];
+    return {sec:sec, title:title, pos:standing ? "De pie" : "Sentado",
+      cad:d.cad, res:d.res, zone:zone, inten:d.inten};
+  }
+  var lastTheme = "";
+
+  function buildRandom(seedValue, durMin, lvl){
+    var rng = mulberry32(seedValue);
+    function pick(a){ return a[Math.floor(rng() * a.length)]; }
+    var hi = {suave:2, media:3, dura:4}[lvl] || 3;
+    var warmSec = (durMin === 30 ? 4 : durMin === 45 ? 5 : 6) * 60, coolSec = 180;
+    var main = durMin * 60 - warmSec - coolSec;
+    var T = [], used = 0, n = 0;
+    var theme = pick(["Intervalos", "Pirámide", "Escaladas", "Tempo"]);
+    lastTheme = theme;
+
+    function add(b){ T.push(b); used += b.sec; }
+
+    if(theme === "Intervalos"){
+      var work = pick([120, 150, 180, 240]);
+      var rec = Math.max(60, Math.round(work / 2 / 30) * 30);
+      while(used + work <= main){
+        n++;
+        var st = hi >= 3 && work <= 150 && n % 2 === 0;
+        add(blk(work, (hi === 2 ? "Ritmo " : "Intervalo ") + n, hi, st));
+        if(used + rec + work <= main) add(blk(rec, "Recuperación", 1, false));
+        else break;
+      }
+    } else if(theme === "Pirámide"){
+      var steps = [60, 120, 180, 240, 180, 120, 60];
+      while(steps.length > 3){
+        var need = steps.reduce(function(a, b){ return a + b; }, 0) + 60 * (steps.length - 1);
+        if(need <= main) break;
+        steps = steps.slice(1, -1);
+      }
+      steps.forEach(function(sec, i){
+        if(i > 0) add(blk(60, "Recuperación", 1, false));
+        add(blk(sec, "Escalón de " + (sec >= 60 && sec % 60 === 0 ? sec / 60 + " min" : sec + " s"),
+          hi, hi >= 2 && sec <= 120 && i % 2 === 1));
+      });
+    } else if(theme === "Escaladas"){
+      var w2 = pick([90, 120, 150]);
+      while(used + w2 <= main){
+        n++;
+        add(blk(w2, "Escalada " + n, hi, true));
+        if(used + w2 + w2 <= main) add(blk(w2, "Recuperación activa", 2, false));
+        else break;
+      }
+    } else {
+      var len = pick([300, 360, 420, 480]);
+      while(used + len <= main){
+        n++;
+        var half = Math.round((len - 60) / 2 / 15) * 15;
+        add(blk(half, "Tempo " + n, hi, false));
+        add(blk(60, "De pie, soltando", Math.min(hi, 3), true));
+        add(blk(len - half - 60, "Tempo " + n, hi, false));
+        if(used + 120 + len <= main) add(blk(120, "Recuperación", 1, false));
+        else break;
+      }
+    }
+
+    var left = main - used, pre = [], post = [];
+    if(left >= 45){
+      var a = Math.round(left / 2 / 15) * 15;
+      pre.push(blk(a, "Fondo tranquilo", 2, false));
+      if(left - a > 0) post.push(blk(left - a, "Fondo tranquilo", 2, false));
+    } else if(left > 0){
+      coolSec += left;
+    }
+    var out = [{sec:warmSec, title:"Calentamiento progresivo", pos:"Sentado", cad:"80–90", res:"3→5", zone:1, inten:35}];
+    out = out.concat(pre, T, post);
+    out.push({sec:coolSec, title:"Vuelta a la calma", pos:"Sentado", cad:"75–85", res:"2", zone:1, inten:28});
+    return out;
+  }
+
+  function buildSession(){
+    if(mode === "puerto") return buildPuerto(currentPort(), durationMin);
+    if(mode === "aleatoria") return buildRandom(seed, durationMin, level);
+    if(mode === "prueba") return TEST.map(function(b){ return Object.assign({}, b); });
+    return TEMPLATES[String(durationMin)].map(function(b){
+      var out = Object.assign({}, b, {sec: b.min * 60});
+      delete out.min;
+      if(mode === "suave"){
+        out.zone = Math.min(out.zone, 2);
+        out.inten = Math.min(58, Math.round(out.inten * 0.68));
+        if(out.res.indexOf("→") !== -1){
+          out.res = "2→4";
+        } else {
+          var n = parseInt(out.res, 10);
+          if(!isNaN(n)) out.res = String(Math.max(2, n - 2));
+        }
+        if(out.title === "Cadencia alta") out.title = "Cadencia alegre, sin forzar";
+        if(out.title === "Escalada suave" || out.title === "Escalada" ||
+           out.title === "Escalada final" || out.title === "De pie, peso en los pedales"){
+          out.title = "De pie suave";
+        }
+        if(out.title === "Tempo" || out.title === "Último ritmo") out.title = "Ritmo cómodo";
+      }
+      return out;
+    });
+  }
+
+  /* ---------- Estado ---------- */
+  var mode = LS.get("mode", "planb");
+  if(["planb", "suave", "puerto", "aleatoria"].indexOf(mode) < 0) mode = "planb";
+  var durationMin = LS.get("duration", 45);
+  if([30, 45, 60].indexOf(durationMin) < 0) durationMin = 45;
+  var level = LS.get("level", "media");
+  var seed = LS.get("seed", 0);
+  if(!seed) seed = (now() % 90000) + 1000;
+  var portId = LS.get("port", "jaizkibel");
+  var tilesOn = LS.get("tiles", true);
+  var beepOn = LS.get("beep", true);
+  var wakeOn = LS.get("wake", true);
+  rebuildPorts();
+
+  var blocks = [];
+  var totalSec = 0;
+  var starts = [];
+  var running = false;
+  var finished = false;
+  var countingDown = false;
+  var countdownEndsAt = 0;
+  var lastCountdownSec = -1;
+  var baseElapsed = 0;
+  var runStartedAt = 0;
+  var lastBlockIndex = -1;
+  var warnedBlock = -1;
+  var wakeLock = null;
+  var wakePending = false;
+  var audioCtx = null;
+  var graphBars = [];
+  var graphDots = [];
+  var graphSegs = [];
+  var mapGeom = null;
+  var currentZone = 1;
+  var pendingGpx = "new";
+
+  var hrBpm = null;
+  var hrUpdatedAt = 0;
+  var hrPoints = [];
+  var hrConnecting = false;
+
+  /* ---------- DOM ---------- */
+  function $(id){ return document.getElementById(id); }
+  var el = {
+    modeDesc: $("modeDesc"), durationNote: $("durationNote"),
+    sessionSummary: $("sessionSummary"), panel: $("panel"),
+    status: $("status"), elapsed: $("elapsed"), totalTime: $("totalTime"),
+    remaining: $("remaining"), position: $("position"),
+    blockTitle: $("blockTitle"), zonePill: $("zonePill"),
+    cadence: $("cadence"), resistance: $("resistance"),
+    blockClock: $("blockClock"), hrValue: $("hrValue"), hrZone: $("hrZone"),
+    graph: $("graph"), map: $("map"), mapCard: $("mapCard"), vizCol: $("vizCol"), gwrap: $("gwrap"),
+    routeStats: $("routeStats"), nomap: $("nomap"), osmAttr: $("osmAttr"),
+    tilesBtn: $("tilesBtn"), tilesBtnTitle: $("tilesBtnTitle"),
+    nextLine: $("nextLine"), progressBar: $("progressBar"),
+    startBtn: $("startBtn"), prevBtn: $("prevBtn"), nextBtn: $("nextBtn"),
+    resetBtn: $("resetBtn"), hrBtn: $("hrBtn"), hrBtnTitle: $("hrBtnTitle"),
+    hrBtnSub: $("hrBtnSub"), beepBtn: $("beepBtn"),
+    beepBtnTitle: $("beepBtnTitle"), wakeBtn: $("wakeBtn"),
+    warnBanner: $("warnBanner"),
+    wakeBtnTitle: $("wakeBtnTitle"), wakeBtnSub: $("wakeBtnSub"),
+    hrNote: $("hrNote"), fcMax: $("fcMax"), blockList: $("blockList"), fsBtn: $("fsBtn"),
+    hrLegend: $("hrLegend"), legStanding: $("legStanding"),
+    pGrade: $("pGrade"), pKm: $("pKm"), pAlt: $("pAlt"),
+    pGain: $("pGain"), pLeft: $("pLeft"),
+    portBox: $("portBox"), portSelect: $("portSelect"), gpxBtn: $("gpxBtn"),
+    gpxAttachBtn: $("gpxAttachBtn"), portDelBtn: $("portDelBtn"),
+    gpxFile: $("gpxFile"), portNote: $("portNote"), portBtnSub: $("portBtnSub"),
+    randBox: $("randBox"), rerollBtn: $("rerollBtn"), seedLabel: $("seedLabel"),
+    endLabel: $("endLabel")
+  };
+
+  var fcSaved = LS.get("fcmax", "");
+  if(fcSaved) el.fcMax.value = fcSaved;
+
+  /* ---------- Formato ---------- */
+  function fmt(sec){
+    sec = Math.max(0, Math.round(sec));
+    var m = Math.floor(sec / 60), s = sec % 60;
+    return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+  function fmtShort(sec){
+    if(sec < 60) return sec + " s";
+    if(sec % 60 === 0) return (sec / 60) + " min";
+    return fmt(sec);
+  }
+  function fmtDec(n){ return n.toFixed(1).replace(".", ","); }
+  function posLabel(pos){
+    if(pos === "Alterna") return "sentado o alternando";
+    return pos.toLowerCase();
+  }
+  function standing(pos){ return pos === "De pie"; }
+
+  function elapsedNow(){
+    if(!running) return Math.min(baseElapsed, totalSec);
+    return Math.min(baseElapsed + (now() - runStartedAt) / 1000, totalSec);
+  }
+  function blockAt(t){
+    for(var i = blocks.length - 1; i >= 0; i--){
+      if(t >= starts[i]) return i;
+    }
+    return 0;
+  }
+
+  function puertoState(t, idx){
+    var port = currentPort(), b = blocks[idx];
+    var frac = b.sec ? Math.max(0, Math.min(1, (t - starts[idx]) / b.sec)) : 0;
+    if(b.kind === "km"){
+      return {
+        frac:frac,
+        kmPos:b.kmStart + (b.kmEnd - b.kmStart) * frac,
+        alt:b.altStart + (b.altEnd - b.altStart) * frac
+      };
+    }
+    if(b.kind === "cool") return {frac:frac, kmPos:port.totalKm, alt:port.topAlt};
+    return {frac:frac, kmPos:0, alt:port.startAlt};
+  }
+
+  /* ---------- Perfil de etapa ---------- */
+  var GW = 400, GH = 190, GTOP = 38, GBOTTOM = 166, GLABEL = 183, GX0 = 8;
+  var MW = 0, MH = 0;
+  var prof = null;       // {xs, ys, bx:[[x1,x2],...]}
+  var NS = "http://www.w3.org/2000/svg";
+
+  function f1(n){ return n.toFixed(1); }
+  function zfill(z){ return "zf" + z; }
+
+  // Interpolación monótona (Fritsch–Carlson): sin rebotes entre altitudes.
+  function monotone(xs, ys){
+    var n = xs.length, d = [], m = [], i;
+    for(i = 0; i < n - 1; i++) d.push((ys[i + 1] - ys[i]) / ((xs[i + 1] - xs[i]) || 1e-9));
+    m[0] = d[0]; m[n - 1] = d[n - 2];
+    for(i = 1; i < n - 1; i++) m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+    for(i = 0; i < n - 1; i++){
+      if(d[i] === 0){ m[i] = 0; m[i + 1] = 0; continue; }
+      var a = m[i] / d[i], b = m[i + 1] / d[i], s = a * a + b * b;
+      if(s > 9){ var tau = 3 / Math.sqrt(s); m[i] = tau * a * d[i]; m[i + 1] = tau * b * d[i]; }
+    }
+    return function(x){
+      var lo = 0, hi = n - 1;
+      if(x <= xs[0]) return ys[0];
+      if(x >= xs[n - 1]) return ys[n - 1];
+      while(hi - lo > 1){ var mid = (lo + hi) >> 1; if(xs[mid] <= x) lo = mid; else hi = mid; }
+      var h = xs[hi] - xs[lo], u = (x - xs[lo]) / h, u2 = u * u, u3 = u2 * u;
+      return (2 * u3 - 3 * u2 + 1) * ys[lo] + (u3 - 2 * u2 + u) * h * m[lo] +
+             (-2 * u3 + 3 * u2) * ys[hi] + (u3 - u2) * h * m[hi];
+    };
+  }
+
+  // x del perfil: calentamiento 8 %, subida por km reales, enfriamiento 8 %.
+  function puertoX(t){
+    var port = currentPort();
+    var idx = blockAt(Math.min(Math.max(t, 0), totalSec - 0.001));
+    var b = blocks[idx];
+    var state = puertoState(t, idx);
+    var f;
+    if(b.kind === "warm") f = 0.08 * state.frac;
+    else if(b.kind === "cool") f = 0.92 + 0.08 * state.frac;
+    else f = 0.08 + 0.84 * (state.kmPos / port.totalKm);
+    return GX0 + f * (GW - 2 * GX0);
+  }
+  function timeX(t){ return GX0 + t / totalSec * (GW - 2 * GX0); }
+  function xAt(t){ return mode === "puerto" ? puertoX(t) : timeX(t); }
+  function altToY(alt){
+    var p = currentPort();
+    return GBOTTOM - ((alt - p.amin) / (p.amax - p.amin)) * (GBOTTOM - GTOP);
+  }
+  function profY(x){
+    var xs = prof.xs, ys = prof.ys, lo = 0, hi = xs.length - 1;
+    if(x <= xs[0]) return ys[0];
+    if(x >= xs[hi]) return ys[hi];
+    while(hi - lo > 1){ var mid = (lo + hi) >> 1; if(xs[mid] <= x) lo = mid; else hi = mid; }
+    var u = (x - xs[lo]) / ((xs[hi] - xs[lo]) || 1);
+    return ys[lo] + (ys[hi] - ys[lo]) * u;
+  }
+
+  function hrStats(){
+    if(hrPoints.length <= 10) return null;
+    var sum = 0, max = 0;
+    hrPoints.forEach(function(p){ sum += p.bpm; if(p.bpm > max) max = p.bpm; });
+    return {avg: Math.round(sum / hrPoints.length), max: max};
+  }
+
+  function buildProfile(){
+    var W = GW - 2 * GX0, N = mode === "puerto" ? 260 : Math.max(120, Math.min(600, Math.round(totalSec / 3)));
+    var xs = [], ys = [], i, k;
+    var bx = [];
+    if(mode === "puerto"){
+      var port = currentPort();
+      var kx = function(km){ return GX0 + (0.08 + 0.84 * km / port.totalKm) * W; };
+      var kn = [GX0, kx(0)], ka = [port.startAlt, port.startAlt];
+      port.segs.forEach(function(s){ kn.push(kx(s.kmEnd)); ka.push(s.altEnd); });
+      kn.push(GX0 + 0.92 * W, GX0 + W); ka.push(port.topAlt, port.topAlt);
+      var f = monotone(kn, ka);
+      for(i = 0; i <= N; i++){ var x = GX0 + W * i / N; xs.push(x); ys.push(altToY(f(x))); }
+      blocks.forEach(function(b){
+        if(b.kind === "warm") bx.push([GX0, GX0 + 0.08 * W]);
+        else if(b.kind === "cool") bx.push([GX0 + 0.92 * W, GX0 + W]);
+        else bx.push([kx(b.kmStart), kx(b.kmEnd)]);
+      });
+    } else {
+      // intensidad suavizada: los bloques escalonados se vuelven colinas
+      var win = Math.max(14, totalSec / 70), raw = [];
+      for(i = 0; i <= N; i++){
+        var tt = totalSec * i / N, sum = 0, wsum = 0;
+        for(k = -4; k <= 4; k++){
+          var wgt = 5 - Math.abs(k), ts = Math.max(0, Math.min(totalSec - 0.001, tt + k * win / 4));
+          sum += wgt * blocks[blockAt(ts)].inten; wsum += wgt;
+        }
+        raw.push(sum / wsum);
+      }
+      for(i = 0; i <= N; i++){
+        xs.push(GX0 + W * i / N);
+        ys.push(GBOTTOM - (0.10 + 0.86 * raw[i] / 100) * (GBOTTOM - GTOP));
+      }
+      blocks.forEach(function(b, j){
+        bx.push([GX0 + starts[j] / totalSec * W, GX0 + (starts[j] + b.sec) / totalSec * W]);
+      });
+    }
+    prof = {xs:xs, ys:ys, bx:bx};
+  }
+
+  function blockPoly(i){
+    var x1 = prof.bx[i][0], x2 = prof.bx[i][1], pts = [[x1, profY(x1)]], k;
+    for(k = 0; k < prof.xs.length; k++){
+      if(prof.xs[k] > x1 + 0.01 && prof.xs[k] < x2 - 0.01) pts.push([prof.xs[k], prof.ys[k]]);
+    }
+    pts.push([x2, profY(x2)]);
+    return pts;
+  }
+
+  function drawGraph(){
+    var rect = el.graph.getBoundingClientRect();
+    if(rect.width < 20 || rect.height < 40) return;
+    GW = Math.round(rect.width); GH = Math.round(rect.height);
+    GTOP = 38; GBOTTOM = GH - 22; GLABEL = GH - 6;
+    el.graph.setAttribute("viewBox", "0 0 " + GW + " " + GH);
+    buildProfile();
+    var parts = [], port = currentPort(), narrow = GW < 520, W = GW - 2 * GX0, i, k;
+    var puerto = mode === "puerto";
+
+    // rejilla
+    if(puerto){
+      var gridTop = Math.ceil(port.amin / port.gridStep) * port.gridStep;
+      for(var a = gridTop; a < port.amax; a += port.gridStep){
+        if(a <= port.amin) continue;
+        var gy = altToY(a);
+        if(Math.abs(gy - altToY(port.topAlt)) > 16) parts.push('<text class="g-lab" x="' + (GW - 4) + '" y="' + f1(gy - 4) + '" text-anchor="end">' + a + ' m</text>');
+      }
+    } else {
+      [0.33, 0.66].forEach(function(fr){
+        var gy2 = GBOTTOM - fr * (GBOTTOM - GTOP);
+
+      });
+    }
+
+    // siluetas por zona: futuro suave y recorrido fuerte (recortado por doneClip)
+    var polys = blocks.map(function(b, j){
+      var pp = blockPoly(j), x1 = pp[0][0], x2 = pp[pp.length - 1][0];
+      var d = "M" + pp.map(function(p){ return f1(p[0]) + " " + f1(p[1]); }).join("L") +
+        "L" + f1(x2) + " " + GBOTTOM + "L" + f1(x1) + " " + GBOTTOM + "Z";
+      return '<path class="' + zfill(b.zone) + '" stroke-width="0.8" d="' + d + '"/>';
+    }).join("");
+    parts.push('<defs><linearGradient id="mtn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffcf52" stop-opacity="0.34"/><stop offset="0.42" stop-color="#ff9d00" stop-opacity="0.20"/><stop offset="1" stop-color="#ff9d00" stop-opacity="0.015"/></linearGradient><linearGradient id="mountainEdge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.95"/><stop offset="1" stop-color="#ffb52e" stop-opacity="0.72"/></linearGradient></defs>');
+    parts.push('<path fill="url(#mtn)" d="M' + prof.xs.map(function(x,j){return f1(x)+" "+f1(prof.ys[j]);}).join("L") + "L" + f1(GX0+GW-2*GX0) + " " + GBOTTOM + "L" + f1(GX0) + " " + GBOTTOM + 'Z"/>');
+    parts.push('<g opacity="0.3">' + polys.replace(/<path /g, '<path stroke="none" ') + '</g>');
+    parts.push('<clipPath id="doneClip"><rect id="doneRect" x="0" y="0" width="0" height="' + GH + '"/></clipPath>');
+    parts.push('<g clip-path="url(#doneClip)">' + polys.replace(/<path /g, '<path ') + '</g>');
+    parts.push('<rect class="g-band" id="curBand" x="0" y="0" width="0" height="' + GBOTTOM + '"/>');
+
+    var outline = prof.xs.map(function(x, j){ return f1(x) + "," + f1(prof.ys[j]); }).join(" ");
+    parts.push('<polyline class="g-line-f" points="' + outline + '"/>');
+    parts.push('<polyline class="g-line-d" clip-path="url(#doneClip)" points="' + outline + '"/>');
+    parts.push('<line x1="0" y1="' + GBOTTOM + '" x2="' + GW + '" y2="' + GBOTTOM + '" class="g-grid"/>');
+
+    // pendientes por tramo y puntos de "de pie"
+    if(puerto){
+      port.segs.forEach(function(s, j){
+        var bi = -1;
+        blocks.forEach(function(b, q){ if(b.kind === "km" && b.kmStart === s.kmStart && bi < 0) bi = q; });
+        var sx1 = GX0 + (0.08 + 0.84 * s.kmStart / port.totalKm) * W, sx2 = GX0 + (0.08 + 0.84 * s.kmEnd / port.totalKm) * W;
+        var sw = sx2 - sx1;
+        if(sw >= 24){
+          var mx = (sx1 + sx2) / 2, my = profY(mx) + 16;
+          if(my > GBOTTOM - 4) my = GBOTTOM - 6;
+          var gtxt = fmtGrade(s.grade);
+          if(sw < 50) gtxt = gtxt.replace(" %", "");
+          parts.push('<text class="g-grade" x="' + f1(mx) + '" y="' + f1(my) + '"' + (sw < 50 ? ' style="font-size:11px"' : '') + '>' + gtxt + '</text>');
+        }
+      });
+    }
+    blocks.forEach(function(b, j){
+      if(standing(b.pos) && (puerto ? b.kind === "km" : true)){
+        var x1 = prof.bx[j][0], x2 = prof.bx[j][1];
+        if(x2 - x1 > 7){
+          var mx2 = (x1 + x2) / 2;
+          parts.push('<circle class="g-dot" data-index="' + j + '" cx="' + f1(mx2) + '" cy="' + f1(Math.max(12, profY(mx2) - 9)) + '" r="3.6"/>');
+        }
+      }
+    });
+
+    // eje inferior
+    if(puerto){
+      var kStep = port.totalKm > 20 ? 5 : (port.totalKm > 10 ? 2 : 1);
+      var endLX = GX0 + 0.92 * W;
+      for(k = 0; k <= Math.floor(port.totalKm); k += kStep){
+        var kx2 = GX0 + (0.08 + 0.84 * k / port.totalKm) * W;
+        if(kx2 > endLX - 34) continue;
+        parts.push('<text class="g-lab" x="' + f1(kx2) + '" y="' + GLABEL + '" text-anchor="middle">' + k + '</text>');
+      }
+      parts.push('<text class="g-lab" x="' + f1(GX0 + 0.92 * W) + '" y="' + GLABEL + '" text-anchor="middle">' + fmtDec(port.totalKm) + ' km</text>');
+      parts.push('<text class="g-lab" x="' + (GW - 4) + '" y="' + f1(altToY(port.topAlt) - 7) + '" text-anchor="end" style="font-weight:700;fill:var(--ink)">' + Math.round(port.topAlt) + ' m</text>');
+    } else {
+      var step = totalSec <= 120 ? 30 : (totalSec <= 1800 ? 600 : 900);
+      for(var t = 0; t <= totalSec; t += step){
+        var anchor = t === 0 ? "start" : (t === totalSec ? "end" : "middle");
+        parts.push('<text class="g-lab" x="' + f1(GX0 + t / totalSec * W) + '" y="' + GLABEL + '" text-anchor="' + anchor + '">' + fmt(t) + '</text>');
+      }
+    }
+
+    parts.push('<polyline id="hrLine" class="g-hr" points=""/>');
+    parts.push('<line id="cursor" class="g-cursor" x1="0" y1="0" x2="0" y2="' + GBOTTOM + '"/>');
+    parts.push('<g id="bubble"><rect class="g-bubble" id="bubbleBg" x="-46" y="-30" width="92" height="22" rx="11"/>' +
+      '<text class="g-bubble-t" id="bubbleTx" x="0" y="-15"></text></g>');
+    parts.push('<circle id="cursorDot" class="g-rider" cx="0" cy="0" r="7.5"/>');
+    el.graph.innerHTML = parts.join("");
+    graphDots = Array.prototype.slice.call(el.graph.querySelectorAll(".g-dot"));
+    graphBars = []; graphSegs = [];
+    el.graph.setAttribute("aria-label", puerto
+      ? "Perfil de etapa de " + port.shortName + ": " + fmtDec(port.totalKm) + " kilómetros, " + port.gain +
+        " metros de desnivel, cima a " + Math.round(port.topAlt) + " metros. Tramo más duro: " +
+        port.hardest.lab + ", " + fmtGrade(port.hardest.grade) + "."
+      : "Perfil de la sesión: " + fmtShort(totalSec) + ", " + blocks.length + " bloques, zona máxima Z" +
+        Math.max.apply(null, blocks.map(function(b){ return b.zone; })) + ".");
+  }
+
+  function updateGraph(t, currentIndex){
+    if(!prof) return;
+    var cx = xAt(t), cy = profY(cx);
+    var cursor = document.getElementById("cursor");
+    if(cursor){
+      cursor.setAttribute("x1", f1(cx)); cursor.setAttribute("x2", f1(cx));
+      cursor.setAttribute("y1", f1(cy)); cursor.setAttribute("y2", GBOTTOM);
+    }
+    var dot = document.getElementById("cursorDot");
+    if(dot){ dot.setAttribute("cx", f1(cx)); dot.setAttribute("cy", f1(cy)); }
+    var doneRect = document.getElementById("doneRect");
+    if(doneRect) doneRect.setAttribute("width", f1(cx));
+    var band = document.getElementById("curBand");
+    if(band){
+      if(finished || !prof.bx[currentIndex]){ band.setAttribute("width", 0); }
+      else {
+        band.setAttribute("x", f1(prof.bx[currentIndex][0]));
+        band.setAttribute("width", f1(prof.bx[currentIndex][1] - prof.bx[currentIndex][0]));
+      }
+    }
+    var b = blocks[currentIndex], txt;
+    if(mode === "puerto"){
+      var st = puertoState(t, currentIndex);
+      txt = b.kind === "warm" ? "Salida" : b.kind === "cool" ? "Cima" :
+        "Km " + fmtDec(st.kmPos) + " · " + fmtGrade(b.grade);
+    } else {
+      txt = fmt(t) + " · Z" + b.zone;
+    }
+    var bg = document.getElementById("bubbleBg"), tx = document.getElementById("bubbleTx"), bub = document.getElementById("bubble");
+    if(bub && tx){
+      tx.textContent = txt;
+      var bw = Math.max(70, txt.length * 7 + 22);
+      bg.setAttribute("width", bw); bg.setAttribute("x", -bw / 2);
+      var bxp = Math.max(bw / 2 + 2, Math.min(GW - bw / 2 - 2, cx));
+      bub.setAttribute("transform", "translate(" + f1(bxp) + "," + f1(Math.max(32, cy - 8)) + ")");
+    }
+    graphDots.forEach(function(d){
+      var i = Number(d.getAttribute("data-index"));
+      d.setAttribute("opacity", i === currentIndex && !finished ? "1" : "0.55");
+    });
+    var line = document.getElementById("hrLine");
+    if(line){
+      if(hrPoints.length > 1){
+        var fcMax = parseInt(el.fcMax.value, 10);
+        var top = (!isNaN(fcMax) && fcMax >= 120 && fcMax <= 220) ? fcMax : 185;
+        line.setAttribute("points", hrPoints.map(function(p){
+          var x = xAt(p.t);
+          var frac = Math.max(0, Math.min(1, (p.bpm - 70) / (top - 70)));
+          return f1(x) + "," + f1(GBOTTOM - frac * (GBOTTOM - GTOP));
+        }).join(" "));
+      } else {
+        line.setAttribute("points", "");
+      }
+    }
+  }
+
+  /* ---------- Mapa del trazado (proyección Web Mercator, como Strava) ---------- */
+  function mercY(lat){ return -Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)); }
+  function projectCoords(coords, W, H, pad){
+    var xs = coords.map(function(c){ return c[1] * Math.PI / 180; });
+    var ys = coords.map(function(c){ return mercY(c[0]); });
+    var minx = Math.min.apply(null, xs), maxx = Math.max.apply(null, xs);
+    var miny = Math.min.apply(null, ys), maxy = Math.max.apply(null, ys);
+    var dx = Math.max(maxx - minx, 1e-9), dy = Math.max(maxy - miny, 1e-9);
+    var scale = Math.min((W - 2 * pad) / dx, (H - 2 * pad) / dy);
+    var offx = (W - dx * scale) / 2, offy = (H - dy * scale) / 2;
+    var pts = [], cum = [0], len = 0, i;
+    for(i = 0; i < coords.length; i++){
+      pts.push([offx + (xs[i] - minx) * scale, offy + (ys[i] - miny) * scale]);
+      if(i > 0){
+        len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+        cum.push(len);
+      }
+    }
+    for(i = 0; i < cum.length; i++) cum[i] = len ? cum[i] / len : 0;
+    return {pts:pts, cum:cum, scale:scale, offx:offx, offy:offy, minx:minx, miny:miny, W:W, H:H};
+  }
+
+  function mapPointAt(f){
+    var g = mapGeom;
+    f = Math.max(0, Math.min(1, f));
+    var lo = 0, hi = g.cum.length - 1;
+    while(hi - lo > 1){
+      var mid = (lo + hi) >> 1;
+      if(g.cum[mid] <= f) lo = mid; else hi = mid;
+    }
+    var span = g.cum[hi] - g.cum[lo] || 1;
+    var u = (f - g.cum[lo]) / span;
+    return {
+      x:g.pts[lo][0] + (g.pts[hi][0] - g.pts[lo][0]) * u,
+      y:g.pts[lo][1] + (g.pts[hi][1] - g.pts[lo][1]) * u
+    };
+  }
+
+  // Teselas de OpenStreetMap. Si no cargan (sin datos, sandbox) se retiran solas.
+  function drawTiles(g){
+    el.osmAttr.hidden = true;
+    if(!tilesOn) return;
+    var scale = g.scale, z = Math.round(Math.log(2 * Math.PI * scale / 180) / Math.LN2);
+    z = Math.max(3, Math.min(17, z));
+    var n, x0, x1, y0, y1;
+    for(;;){
+      n = Math.pow(2, z);
+      x0 = Math.floor(((-g.offx / scale + g.minx) / (2 * Math.PI) + 0.5) * n);
+      x1 = Math.floor((((g.W - g.offx) / scale + g.minx) / (2 * Math.PI) + 0.5) * n);
+      y0 = Math.floor(((-g.offy / scale + g.miny) / (2 * Math.PI) + 0.5) * n);
+      y1 = Math.floor((((g.H - g.offy) / scale + g.miny) / (2 * Math.PI) + 0.5) * n);
+      if((x1 - x0 + 1) * (y1 - y0 + 1) <= 36 || z <= 3) break;
+      z--;
+    }
+    var grp = document.createElementNS(NS, "g");
+    var size = 2 * Math.PI / n * scale;
+    var loaded = false;
+    for(var tx = x0; tx <= x1; tx++){
+      for(var ty = y0; ty <= y1; ty++){
+        if(ty < 0 || ty >= n) continue;
+        var wx = ((tx % n) + n) % n;
+        var px = g.offx + ((tx / n - 0.5) * 2 * Math.PI - g.minx) * scale;
+        var py = g.offy + ((ty / n - 0.5) * 2 * Math.PI - g.miny) * scale;
+        var img = document.createElementNS(NS, "image");
+        img.setAttribute("x", px.toFixed(1)); img.setAttribute("y", py.toFixed(1));
+        img.setAttribute("width", (size + 0.6).toFixed(1)); img.setAttribute("height", (size + 0.6).toFixed(1));
+        img.setAttribute("href", "https://tile.openstreetmap.org/" + z + "/" + wx + "/" + ty + ".png");
+        img.addEventListener("error", (function(im){ return function(){ if(im.parentNode) im.parentNode.removeChild(im); }; })(img));
+        img.addEventListener("load", function(){ if(!loaded){ loaded = true; el.osmAttr.hidden = false; } });
+        grp.appendChild(img);
+      }
+    }
+    var bgEl = el.map.querySelector(".m-bg");
+    if(bgEl && bgEl.nextSibling) el.map.insertBefore(grp, bgEl.nextSibling); else el.map.appendChild(grp);
+  }
+
+  function drawMap(){
+    var rect = el.map.getBoundingClientRect();
+    if(rect.width < 20 || rect.height < 20) return; // oculto
+    MW = Math.round(rect.width); MH = Math.round(rect.height);
+    el.map.setAttribute("viewBox", "0 0 " + MW + " " + MH);
+    var port = currentPort();
+    if(mode !== "puerto" || !port.coords){
+      mapGeom = null; el.map.innerHTML = ""; el.osmAttr.hidden = true;
+      return;
+    }
+    var g = projectCoords(port.coords, MW, MH, 30);
+    mapGeom = g;
+    var d = "M" + g.pts.map(function(p){ return f1(p[0]) + " " + f1(p[1]); }).join("L");
+    var parts = ['<rect class="m-bg" x="0" y="0" width="' + MW + '" height="' + MH + '"/>'];
+    for(var gx = 0; gx < MW; gx += 40) parts.push('<line class="m-gridline" x1="' + gx + '" y1="0" x2="' + gx + '" y2="' + MH + '"/>');
+    for(var gy = 0; gy < MH; gy += 40) parts.push('<line class="m-gridline" x1="0" y1="' + gy + '" x2="' + MW + '" y2="' + gy + '"/>');
+    parts.push('<path class="m-casing" d="' + d + '"/>');
+    parts.push('<path class="m-future" d="' + d + '"/>');
+    parts.push('<path class="m-done" id="mapDone" d="' + d + '" pathLength="1" stroke-dasharray="0.0005 1"/>');
+    var kStep = port.totalKm > 20 ? 5 : (port.totalKm > 10 ? 2 : 1);
+    for(var k = kStep; k < port.totalKm - 0.7; k += kStep){
+      var kp = mapPointAt(k / port.totalKm);
+      parts.push('<circle class="m-km" cx="' + f1(kp.x) + '" cy="' + f1(kp.y) + '" r="9"/>');
+      parts.push('<text class="m-km-t" x="' + f1(kp.x) + '" y="' + f1(kp.y + 3.5) + '">' + k + '</text>');
+    }
+    var s0 = g.pts[0], s1 = g.pts[g.pts.length - 1];
+    parts.push('<circle class="m-start" cx="' + f1(s0[0]) + '" cy="' + f1(s0[1]) + '" r="8"/>');
+    parts.push('<circle class="m-end" cx="' + f1(s1[0]) + '" cy="' + f1(s1[1]) + '" r="8"/>');
+    parts.push('<circle cx="' + f1(s1[0]) + '" cy="' + f1(s1[1]) + '" r="3" fill="#fff"/>');
+    var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    parts.push('<circle id="mapPulse" class="m-pulse" cx="' + f1(s0[0]) + '" cy="' + f1(s0[1]) + '" r="10" opacity="0.8">' +
+      (reduce ? "" : '<animate attributeName="r" values="10;22" dur="1.4s" repeatCount="indefinite"/><animate attributeName="opacity" values="0.8;0" dur="1.4s" repeatCount="indefinite"/>') + "</circle>");
+    parts.push('<circle id="mapRider" cx="' + f1(s0[0]) + '" cy="' + f1(s0[1]) + '" r="9" fill="var(--accent)" stroke="#fff" stroke-width="3.5"/>');
+    el.map.innerHTML = parts.join("");
+    drawTiles(g);
+    el.map.setAttribute("aria-label", "Mapa del trazado de " + port.shortName + " con tu posición.");
+  }
+
+  function updateMap(t, idx){
+    if(mode !== "puerto" || !mapGeom) return;
+    var port = currentPort();
+    var f = puertoState(t, idx).kmPos / port.totalKm;
+    var done = document.getElementById("mapDone");
+    if(done) done.setAttribute("stroke-dasharray", Math.max(f, 0.0005).toFixed(4) + " 1");
+    var pt = mapPointAt(f);
+    ["mapRider", "mapPulse"].forEach(function(id){
+      var c = document.getElementById(id);
+      if(c){ c.setAttribute("cx", f1(pt.x)); c.setAttribute("cy", f1(pt.y)); }
+    });
+  }
+
+  function layoutViz(){
+    var port = currentPort(), puerto = mode === "puerto";
+    el.mapCard.hidden = !(puerto && port.coords);
+    el.nomap.hidden = !(puerto && !port.coords);
+    el.routeStats.hidden = !puerto;
+    el.tilesBtn.hidden = !(puerto && port.coords);
+  }
+
+  /* ---------- Lista de bloques ---------- */
+  function drawBlockList(){
+    el.blockList.innerHTML = "";
+    blocks.forEach(function(b, i){
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "block-row";
+      btn.setAttribute("aria-label", "Ir al bloque " + (i + 1) + ": " + b.title);
+      var sub = b.kind === "km"
+        ? b.pos + " · " + fmtGrade(b.grade) + " · " + b.cad + " rpm · resistencia " + b.res +
+          " · " + Math.round(b.altStart) + "→" + Math.round(b.altEnd) + " m"
+        : b.pos + " · " + b.cad + " rpm · resistencia " + b.res;
+      btn.innerHTML =
+        '<span class="when">' + fmt(starts[i]) + "–" + fmt(starts[i] + b.sec) + "</span>" +
+        '<span class="what"><strong></strong><span></span></span>' +
+        '<span class="zone-chip" style="background:' + ZONE_COLORS[b.zone] + '">Z' + b.zone + "</span>";
+      btn.querySelector("strong").textContent = b.title;
+      btn.querySelector(".what span").textContent = sub;
+      btn.addEventListener("click", function(){ jumpToBlock(i); });
+      el.blockList.appendChild(btn);
+    });
+  }
+
+  function updateRows(currentIndex){
+    var rows = el.blockList.children;
+    for(var i = 0; i < rows.length; i++){
+      var current = !finished && i === currentIndex;
+      rows[i].classList.toggle("current", current);
+      rows[i].classList.toggle("done", finished || i < currentIndex);
+      if(current) rows[i].setAttribute("aria-current", "true");
+      else rows[i].removeAttribute("aria-current");
+    }
+  }
+
+  /* ---------- Sonido ---------- */
+  function ensureAudio(){
+    if(!audioCtx && (window.AudioContext || window.webkitAudioContext)){
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if(audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  }
+  function beep(freq, dur){
+    if(!beepOn || !audioCtx) return;
+    try{
+      var o = audioCtx.createOscillator();
+      var g = audioCtx.createGain();
+      o.frequency.value = freq;
+      o.type = "sine";
+      g.gain.setValueAtTime(0.18, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime + dur);
+    }catch(e){ /* ignore */ }
+  }
+
+  /* ---------- Pantalla encendida ---------- */
+  function requestWake(){
+    if(!wakeOn || wakeLock || wakePending) return;
+    if(!("wakeLock" in navigator)){
+      el.wakeBtnSub.textContent = window.isSecureContext === false
+        ? "Abre la página por HTTPS para poder bloquear el apagado"
+        : "Este navegador no permite bloquear el apagado";
+      return;
+    }
+    wakePending = true;
+    navigator.wakeLock.request("screen").then(function(lock){
+      wakePending = false;
+      if(!wakeOn){ lock.release().catch(function(){}); return; }
+      wakeLock = lock;
+      lock.addEventListener("release", function(){ if(wakeLock === lock) wakeLock = null; });
+      el.wakeBtnSub.textContent = "Pantalla bloqueada encendida durante la sesión";
+    }).catch(function(){
+      wakePending = false;
+      el.wakeBtnSub.textContent = "No se pudo activar; toca la pantalla de vez en cuando";
+    });
+  }
+  function releaseWake(){
+    if(wakeLock){ var l = wakeLock; wakeLock = null; l.release().catch(function(){}); }
+  }
+  document.addEventListener("visibilitychange", function(){
+    if(document.visibilityState === "visible"){
+      if(running || countingDown) requestWake();
+      tick();
+    }
+  });
+
+  /* ---------- Modo gimnasio y pantalla completa ---------- */
+  function refreshGraph(){
+    drawGraph();
+    drawMap();
+    if(countingDown) renderCountdown((countdownEndsAt - now()) / 1000);
+    else update(elapsedNow());
+  }
+  function enterGym(){
+    if(document.body.classList.contains("gym")) return;
+    document.body.classList.add("gym");
+    window.scrollTo(0, 0);
+    requestAnimationFrame(refreshGraph);
+  }
+  function exitGym(){
+    if(!document.body.classList.contains("gym")) return;
+    document.body.classList.remove("gym");
+    requestAnimationFrame(refreshGraph);
+  }
+  function toggleFullscreen(){
+    try{
+      if(document.fullscreenElement){
+        var done = document.exitFullscreen();
+        if(done && done.catch) done.catch(function(){});
+      } else if(document.documentElement.requestFullscreen){
+        var req = document.documentElement.requestFullscreen();
+        if(req && req.catch) req.catch(function(){});
+      }
+    }catch(e){ /* opcional */ }
+  }
+  document.addEventListener("fullscreenchange", function(){
+    var on = !!document.fullscreenElement;
+    el.fsBtn.setAttribute("aria-label", on ? "Salir de pantalla completa" : "Pantalla completa");
+    el.fsBtn.title = on ? "Salir de pantalla completa" : "Pantalla completa";
+    setTimeout(refreshGraph, 60);
+  });
+  var resizeTimer = null;
+  window.addEventListener("resize", function(){
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(refreshGraph, 150);
+  });
+  if("ResizeObserver" in window){
+    var ro = new ResizeObserver(function(){
+      if(sizeDiffers(el.graph, GW, GH) || sizeDiffers(el.map, MW, MH)) refreshGraph();
+    });
+    ro.observe(el.vizCol); ro.observe(el.gwrap); ro.observe(el.mapCard);
+  }
+  function sizeDiffers(svg, w, h){
+    var r = svg.getBoundingClientRect();
+    return r.width > 20 && r.height > 20 && (Math.abs(r.width - w) > 2 || Math.abs(r.height - h) > 2);
+  }
+
+  /* ---------- Control de la sesión ---------- */
+  function resetSession(){
+    running = false;
+    finished = false;
+    countingDown = false;
+    baseElapsed = 0;
+    lastBlockIndex = -1;
+    warnedBlock = -1;
+    lastCountdownSec = -1;
+    hrPoints = [];
+    el.hrLegend.hidden = true;
+    el.panel.classList.remove("flash");
+    el.warnBanner.classList.remove("show");
+    releaseWake();
+    update(0);
+  }
+
+  function describePort(p){
+    return p.name + " con su perfil tramo a tramo: " + fmtDec(p.totalKm) + " km, +" + p.gain +
+      " m, media " + fmtDec(p.avg) + " %, cima a " + Math.round(p.topAlt) + " m. El tramo más duro es el " +
+      p.hardest.lab.toLowerCase() + ", al " + fmtDec(p.hardest.grade) + " %. En las rampas fuertes la app alterna de pie y sentado " +
+      "para que no pases de unos 2 minutos seguidos de pie. " +
+      (p.src ? "Altimetría: " + p.src + "." : "Datos de tu GPX.") +
+      (p.coords ? "" : " Perfil orientativo; sin mapa hasta que cargues un GPX de esta subida.");
+  }
+
+  function fillPortSelect(){
+    el.portSelect.innerHTML = "";
+    ports.forEach(function(p){
+      var o = document.createElement("option");
+      o.value = p.id;
+      o.textContent = p.name + " · " + fmtDec(p.totalKm) + " km · +" + p.gain + " m";
+      el.portSelect.appendChild(o);
+    });
+    el.portSelect.value = currentPort().id;
+  }
+
+  function loadSession(){
+    var port = currentPort();
+    if(mode === "puerto" && durationMin === 30 && port.totalKm > 6) durationMin = 45;
+    blocks = buildSession();
+    starts = [];
+    totalSec = 0;
+    blocks.forEach(function(b){ starts.push(totalSec); totalSec += b.sec; });
+    LS.set("mode", mode); LS.set("duration", durationMin); LS.set("level", level);
+    LS.set("seed", seed); LS.set("port", portId);
+
+    document.querySelectorAll(".mode-btn").forEach(function(btn){
+      btn.setAttribute("aria-pressed", btn.dataset.mode === mode ? "true" : "false");
+    });
+    document.querySelectorAll(".duration-btn").forEach(function(btn){
+      var dur = Number(btn.dataset.duration);
+      btn.setAttribute("aria-pressed", dur === durationMin ? "true" : "false");
+      btn.disabled = mode === "prueba" || (mode === "puerto" && dur === 30 && port.totalKm > 6);
+    });
+    document.querySelectorAll(".level-btn").forEach(function(btn){
+      btn.setAttribute("aria-pressed", btn.dataset.level === level ? "true" : "false");
+    });
+
+    document.body.classList.toggle("puerto", mode === "puerto");
+    el.portBox.hidden = mode !== "puerto";
+    el.randBox.hidden = mode !== "aleatoria";
+    el.portBtnSub.textContent = port.shortName + " · " + fmtDec(port.totalKm) + " km";
+    fillPortSelect();
+    el.gpxAttachBtn.hidden = !!port.coords;
+    el.portDelBtn.hidden = !!port.builtin;
+    el.seedLabel.textContent = "Sesión nº " + seed;
+
+    var legendTexts = mode === "puerto"
+      ? ["Calma", "<5 %", "5–7 %", "≥7 %"]
+      : ["Z1", "Z2", "Z3", "Z4"];
+    ["leg1", "leg2", "leg3", "leg4"].forEach(function(id, i){
+      var span = document.getElementById(id);
+      if(span) span.innerHTML = '<i style="background:var(--z' + (i + 1) + ')"></i>' + legendTexts[i];
+    });
+
+    el.modeDesc.textContent = mode === "puerto" ? describePort(port) : STATIC_DESCRIPTIONS[mode];
+    var warmMin = durationMin === 30 ? 4 : durationMin === 45 ? 5 : 6;
+    el.durationNote.textContent = mode === "prueba"
+      ? "La prueba dura 2 min. La duración elegida queda guardada para el resto de sesiones."
+      : mode === "puerto"
+        ? "Calentamiento " + warmMin + " min, subida " + (durationMin - 2 * warmMin) + " min y vuelta a la calma " + warmMin + " min."
+        : DURATION_NOTES[String(durationMin)];
+    el.totalTime.textContent = fmt(totalSec);
+
+    var standingSec = blocks.reduce(function(sum, b){
+      return sum + (standing(b.pos) ? b.sec : 0);
+    }, 0);
+    var maxZone = Math.max.apply(null, blocks.map(function(b){ return b.zone; }));
+    var chips = mode === "puerto"
+      ? [fmtShort(totalSec) + " en total", fmtDec(port.totalKm) + " km", "+" + port.gain + " m",
+         "Media " + fmtDec(port.avg) + " %", "De pie " + fmtShort(standingSec)]
+      : mode === "aleatoria"
+        ? [lastTheme, fmtShort(totalSec) + " en total", blocks.length + " bloques",
+           "Zona máxima Z" + maxZone, "De pie " + fmtShort(standingSec)]
+        : [fmtShort(totalSec) + " en total", blocks.length + " bloques",
+           "Zona máxima Z" + maxZone, "De pie " + fmtShort(standingSec)];
+    el.sessionSummary.innerHTML = "";
+    chips.forEach(function(text){
+      var chip = document.createElement("span");
+      chip.textContent = text;
+      el.sessionSummary.appendChild(chip);
+    });
+
+    layoutViz();
+    drawGraph();
+    drawMap();
+    drawBlockList();
+    resetSession();
+  }
+
+  function beginRunning(){
+    countingDown = false;
+    running = true;
+    enterGym();
+    beep(988, 0.3);
+    runStartedAt = now();
+    requestWake();
+    var t = elapsedNow();
+    lastBlockIndex = blockAt(Math.min(t, totalSec - 0.001));
+    update(t);
+  }
+
+  function startCountdown(){
+    ensureAudio();
+    enterGym();
+    countingDown = true;
+    countdownEndsAt = now() + 5000;
+    lastCountdownSec = -1;
+    requestWake();
+    renderCountdown(5);
+  }
+
+  function cancelCountdown(){
+    countingDown = false;
+    exitGym();
+    lastCountdownSec = -1;
+    releaseWake();
+    update(0);
+  }
+
+  function startPause(){
+    if(countingDown){ cancelCountdown(); return; }
+    if(finished) resetSession();
+    if(running){
+      baseElapsed = elapsedNow();
+      running = false;
+      releaseWake();
+      update(baseElapsed);
+      return;
+    }
+    ensureAudio();
+    if(baseElapsed <= 0.01) startCountdown();
+    else { requestWake(); beginRunning(); }
+  }
+
+  function jumpToBlock(i){
+    i = Math.max(0, Math.min(blocks.length - 1, i));
+    countingDown = false;
+    finished = false;
+    baseElapsed = starts[i] + 0.01;
+    hrPoints = hrPoints.filter(function(p){ return p.t <= baseElapsed; });
+    if(hrPoints.length <= 1) el.hrLegend.hidden = true;
+    warnedBlock = -1;
+    if(running){
+      runStartedAt = now();
+      lastBlockIndex = i;
+    } else {
+      lastBlockIndex = -1;
+      releaseWake();
+    }
+    update(baseElapsed);
+  }
+
+  function finish(){
+    running = false;
+    finished = true;
+    countingDown = false;
+    baseElapsed = totalSec;
+    releaseWake();
+    beep(880, 0.35);
+    update(totalSec);
+  }
+
+  /* ---------- Render ---------- */
+  function hrZoneOf(){
+    var fcMax = parseInt(el.fcMax.value, 10);
+    if(!hrBpm || isNaN(fcMax) || fcMax < 100) return 0;
+    var pct = hrBpm / fcMax * 100;
+    return pct < 60 ? 1 : pct < 70 ? 2 : pct < 80 ? 3 : 4;
+  }
+
+  function updateHrDisplay(){
+    if(hrBpm && now() - hrUpdatedAt < 6000){
+      el.hrValue.textContent = hrBpm;
+      var z = hrZoneOf();
+      if(z){
+        var arrow = (running && z > currentZone) ? " ▲" : (running && z < currentZone ? " ▼" : "");
+        el.hrZone.textContent = "· Z" + z + arrow;
+      } else {
+        el.hrZone.textContent = "";
+      }
+    } else {
+      el.hrValue.textContent = "––";
+      el.hrZone.textContent = "";
+    }
+  }
+
+  function updatePuertoStrip(t, idx){
+    if(mode !== "puerto") return;
+    var port = currentPort();
+    var b = blocks[idx];
+    var state = puertoState(t, idx);
+    el.pGrade.textContent = b.kind === "km" ? fmtGrade(b.grade) : "—";
+    el.pGrade.style.background = b.kind === "km" ? ZONE_COLORS[b.zone] : "var(--line)";
+    el.pKm.textContent = b.kind === "warm" ? "Salida" : b.kind === "cool" ? "Cima" : b.lab;
+    el.pAlt.textContent = Math.round(state.alt) + " m";
+    el.pGain.textContent = "+" + Math.max(0, Math.round(state.alt - port.startAlt)) + " m";
+    el.pLeft.textContent = fmtDec(Math.max(0, port.totalKm - state.kmPos)) + " km";
+  }
+
+  function renderCountdown(remainingFloat){
+    var sec = Math.max(1, Math.min(5, Math.ceil(remainingFloat)));
+    var b = blocks[0];
+    currentZone = b.zone;
+    el.status.textContent = "Empieza en";
+    el.elapsed.textContent = "0:00";
+    el.remaining.textContent = fmt(totalSec);
+    el.position.textContent = sec;
+    el.panel.style.setProperty("--current-zone", "var(--accent)");
+    el.blockTitle.textContent = b.title;
+    el.zonePill.textContent = "Z" + b.zone;
+    el.zonePill.style.background = ZONE_COLORS[b.zone];
+    el.cadence.textContent = b.cad;
+    el.resistance.textContent = b.res;
+    el.blockClock.textContent = fmt(sec);
+    el.nextLine.innerHTML = "Al empezar: <b>" + b.pos.toLowerCase() + "</b> · " +
+      b.cad + " rpm · resistencia " + b.res + " · Z" + b.zone;
+    el.progressBar.style.width = "0%";
+    el.warnBanner.classList.remove("show");
+    el.startBtn.textContent = "Cancelar";
+    updatePuertoStrip(0, 0);
+    updateHrDisplay();
+    updateGraph(0, 0);
+    updateMap(0, 0);
+    updateRows(0);
+  }
+
+  function update(t){
+    if(countingDown){
+      renderCountdown((countdownEndsAt - now()) / 1000);
+      return;
+    }
+    var idx = blockAt(Math.min(t, totalSec - 0.001));
+    var b = blocks[idx];
+    var blockLeft = Math.max(0, starts[idx] + b.sec - t);
+    currentZone = b.zone;
+
+    el.elapsed.textContent = fmt(t);
+    el.remaining.textContent = fmt(totalSec - t);
+    el.blockClock.textContent = fmt(blockLeft);
+    el.progressBar.style.width = (t / totalSec * 100).toFixed(1) + "%";
+    el.cadence.textContent = b.cad;
+    el.resistance.textContent = b.res;
+    el.zonePill.textContent = "Z" + b.zone;
+    el.zonePill.style.background = ZONE_COLORS[b.zone];
+    el.panel.style.setProperty("--current-zone",
+      finished ? "var(--accent)" : "var(--zt" + b.zone + ")");
+    updateGraph(t, idx);
+    updateMap(t, idx);
+    updatePuertoStrip(t, idx);
+    updateHrDisplay();
+    updateRows(idx);
+
+    if(finished){
+      var port = currentPort();
+      el.warnBanner.classList.remove("show");
+      el.status.textContent = "Sesión completada";
+      el.position.textContent = "Hecho";
+      var msg = mode === "puerto"
+        ? port.shortName + " coronado: " + fmtDec(port.totalKm) + " km y +" + port.gain + " m. A la ducha."
+        : fmt(totalSec) + " de pedaleo. A la ducha.";
+      var stats = hrStats();
+      if(stats){
+        msg += " Pulso medio " + stats.avg + " ppm · máximo " + stats.max + " ppm.";
+      }
+      el.blockTitle.textContent = msg;
+      el.nextLine.innerHTML = "";
+      el.startBtn.textContent = "Otra vez";
+      return;
+    }
+
+    // Aviso 10 s antes de pasar de pie a sentado o al revés. "Alterna" cuenta como sentado.
+    var nextBlock = idx + 1 < blocks.length ? blocks[idx + 1] : null;
+    if(nextBlock && standing(nextBlock.pos) !== standing(b.pos) && blockLeft <= 10 && blockLeft > 0){
+      var warnText = "En " + Math.ceil(blockLeft) + " s: " + (standing(nextBlock.pos) ? "DE PIE" : "SENTADO");
+      if(el.warnBanner.textContent !== warnText) el.warnBanner.textContent = warnText;
+      el.warnBanner.classList.add("show");
+    } else {
+      el.warnBanner.classList.remove("show");
+    }
+
+    el.status.textContent = running ? "En marcha" :
+      (t > 1 ? "En pausa" : "Listo para empezar");
+    el.position.textContent = b.pos;
+    el.blockTitle.textContent = b.title;
+    el.startBtn.textContent = running ? "Pausa" : (t > 1 ? "Seguir" : "Empezar");
+
+    if(idx + 1 < blocks.length){
+      var n = blocks[idx + 1];
+      if(n.kind === "km"){
+        el.nextLine.innerHTML = "Siguiente en <b>" + fmt(blockLeft) + "</b>: <b>" +
+          n.lab.toLowerCase() + " · " + fmtGrade(n.grade) + "</b> · " +
+          posLabel(n.pos) + " · " + n.cad + " rpm · resistencia " + n.res;
+      } else if(n.kind === "cool"){
+        el.nextLine.innerHTML = "Siguiente en <b>" + fmt(blockLeft) +
+          "</b>: <b>cima, " + Math.round(currentPort().topAlt) + " m</b> · vuelta a la calma";
+      } else {
+        el.nextLine.innerHTML = "Siguiente en <b>" + fmt(blockLeft) + "</b>: <b>" +
+          n.pos.toLowerCase() + "</b> · " + n.title.toLowerCase() +
+          " · " + n.cad + " rpm · resistencia " + n.res + " · Z" + n.zone;
+      }
+    } else {
+      el.nextLine.innerHTML = "Último bloque: <b>" + fmt(blockLeft) + "</b> y a la ducha.";
+    }
+  }
+
+  /* ---------- Tick ---------- */
+  function tick(){
+    if(sizeDiffers(el.graph, GW, GH)) drawGraph();
+    if(sizeDiffers(el.map, MW, MH)) drawMap();
+    if(countingDown){
+      var remainingFloat = (countdownEndsAt - now()) / 1000;
+      if(remainingFloat <= 0){
+        beginRunning();
+        return;
+      }
+      var sec = Math.ceil(remainingFloat);
+      if(sec !== lastCountdownSec && sec >= 1 && sec <= 5){
+        lastCountdownSec = sec;
+        if(sec <= 3) beep(660, 0.12);
+      }
+      renderCountdown(remainingFloat);
+      return;
+    }
+    if(!running) return;
+
+    var t = elapsedNow();
+    if(t >= totalSec){ finish(); return; }
+
+    var idx = blockAt(t);
+    var b = blocks[idx];
+    var blockLeft = starts[idx] + b.sec - t;
+
+    if(idx !== lastBlockIndex){
+      lastBlockIndex = idx;
+      warnedBlock = -1;
+      el.panel.classList.add("flash");
+      setTimeout(function(){ el.panel.classList.remove("flash"); }, 450);
+    }
+
+    if(idx + 1 < blocks.length && warnedBlock !== idx &&
+       standing(blocks[idx + 1].pos) !== standing(b.pos) && blockLeft <= 10 && blockLeft > 0){
+      warnedBlock = idx;
+      beep(880, 0.18);
+      if(navigator.vibrate){ try{ navigator.vibrate(150); }catch(e){ /* ignore */ } }
+    }
+
+    if(hrBpm && now() - hrUpdatedAt < 6000){
+      var last = hrPoints[hrPoints.length - 1];
+      if(!last || t - last.t >= 1){
+        hrPoints.push({t: t, bpm: hrBpm});
+        el.hrLegend.hidden = false;
+      }
+    }
+
+    update(t);
+  }
+  setInterval(tick, 100);
+
+  /* ---------- Pulso por Bluetooth ---------- */
+  function setHrNote(html){ el.hrNote.innerHTML = html; }
+
+  function onHrNotification(event){
+    var v = event.target.value;
+    var flags = v.getUint8(0);
+    var bpm = (flags & 0x01) ? v.getUint16(1, true) : v.getUint8(1);
+    if(bpm > 30 && bpm < 230){
+      hrBpm = bpm;
+      hrUpdatedAt = now();
+      if(!running && !countingDown) update(elapsedNow());
+      else updateHrDisplay();
+    }
+  }
+
+  el.hrBtn.addEventListener("click", function(){
+    if(hrConnecting) return;
+    if(!navigator.bluetooth){
+      setHrNote("<b>Este navegador no permite conectar pulsómetros por Bluetooth.</b> " +
+        "Abre esta página en <b>Chrome</b> en el móvil, por HTTPS, y vuelve a pulsar el botón. " +
+        "Una banda ANT+ solo funcionará si también es Bluetooth (dual). " +
+        "Sin banda, graba en tu reloj y guíate por zonas.");
+      return;
+    }
+    hrConnecting = true;
+    el.hrBtn.disabled = true;
+    el.hrBtnTitle.textContent = "Buscando pulsómetro…";
+    el.hrBtnSub.textContent = "Ponte la banda y elígela en la lista";
+    setHrNote("<b>Buscando…</b> Ponte la banda con los electrodos húmedos. " +
+      "Si no aparece en la lista, es ANT+ a secas o la tiene ocupada otro aparato.");
+
+    navigator.bluetooth.requestDevice({filters: [{services: ["heart_rate"]}]})
+      .then(function(device){
+        device.addEventListener("gattserverdisconnected", function(){
+          hrBpm = null;
+          el.hrBtnTitle.textContent = "Reconectar pulsómetro";
+          el.hrBtnSub.textContent = "Solo banda Bluetooth o dual, en Chrome";
+          setHrNote("<b>Pulsómetro desconectado.</b> Pulsa el botón para reconectar. " +
+            "La sesión sigue igual por zona, cadencia y resistencia.");
+          update(elapsedNow());
+        });
+        return device.gatt.connect();
+      })
+      .then(function(server){ return server.getPrimaryService("heart_rate"); })
+      .then(function(service){ return service.getCharacteristic("heart_rate_measurement"); })
+      .then(function(ch){
+        return ch.startNotifications().then(function(){
+          ch.addEventListener("characteristicvaluechanged", onHrNotification);
+          el.hrBtnTitle.textContent = "Pulsómetro conectado";
+          el.hrBtnSub.textContent = "Tu pulso se pinta sobre la gráfica";
+          setHrNote("<b>Pulsómetro conectado.</b> Tu pulso aparece en la pantalla y se pinta en rosa sobre la gráfica.");
+        });
+      })
+      .catch(function(err){
+        el.hrBtnTitle.textContent = "Conectar pulsómetro";
+        el.hrBtnSub.textContent = "Solo banda Bluetooth o dual, en Chrome";
+        if(err && err.name === "NotFoundError"){
+          setHrNote("<b>No se ha conectado ningún pulsómetro.</b> Si tu banda no salía en la lista, " +
+            "lo más probable es que sea ANT+ a secas. Sin banda, graba en tu reloj y sigue la zona de cada bloque.");
+        } else {
+          setHrNote("<b>No se pudo conectar</b> (" + (err && err.name ? err.name : "error") + "). " +
+            "Comprueba que la banda es Bluetooth o dual, que está puesta y que ningún otro aparato la tiene ocupada. " +
+            "La sesión funciona igual sin pulso, por zonas.");
+        }
+      })
+      .then(function(){
+        hrConnecting = false;
+        el.hrBtn.disabled = false;
+      });
+  });
+
+  /* ---------- Puertos: GPX ---------- */
+  function setPortNote(text, bad){
+    el.portNote.textContent = text;
+    el.portNote.classList.toggle("bad", !!bad);
+  }
+
+  function handleGpx(file){
+    var reader = new FileReader();
+    reader.onerror = function(){ setPortNote("No se pudo leer el archivo.", true); };
+    reader.onload = function(){
+      try{
+        var g = parseGpx(String(reader.result), file.name.replace(/\.gpx$/i, ""));
+        if(pendingGpx === "attach"){
+          var p = currentPort();
+          p.coords = sampleCoords(g);
+          if(p.builtin) LS.set("coords_" + p.id, p.coords);
+          else { var u = userPorts.filter(function(x){ return x.id === p.id; })[0]; if(u) u.coords = p.coords; savePorts(); }
+          var gap = Math.abs(g.total / 1000 - p.totalKm);
+          setPortNote(gap > 1.5
+            ? "Trazado cargado, pero el GPX mide " + fmtDec(g.total / 1000) + " km y el puerto " + fmtDec(p.totalKm) +
+              " km: el mapa puede no coincidir con la altimetría. Recorta el GPX a la subida."
+            : "Trazado cargado: ya tienes el mapa de " + p.shortName + ".", gap > 1.5);
+        } else {
+          if(!g.hasEle) throw new Error("El GPX no trae altitud.");
+          var np = portFromGpx(g);
+          userPorts.push(np);
+          savePorts();
+          portId = np.id;
+          setPortNote("Puerto añadido: " + np.name + ".");
+        }
+        rebuildPorts();
+        loadSession();
+      }catch(err){
+        setPortNote(err && err.message ? err.message : "No se pudo leer el GPX.", true);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  el.gpxBtn.addEventListener("click", function(){ pendingGpx = "new"; el.gpxFile.click(); });
+  el.gpxAttachBtn.addEventListener("click", function(){ pendingGpx = "attach"; el.gpxFile.click(); });
+  el.gpxFile.addEventListener("change", function(){
+    var f = el.gpxFile.files && el.gpxFile.files[0];
+    if(f) handleGpx(f);
+    el.gpxFile.value = "";
+  });
+  el.portSelect.addEventListener("change", function(){
+    portId = el.portSelect.value;
+    setPortNote("");
+    loadSession();
+  });
+  var delArmed = false, delTimer = null;
+  el.portDelBtn.addEventListener("click", function(){
+    if(!delArmed){
+      delArmed = true;
+      el.portDelBtn.textContent = "¿Seguro? Pulsa otra vez";
+      clearTimeout(delTimer);
+      delTimer = setTimeout(function(){
+        delArmed = false; el.portDelBtn.textContent = "Quitar este puerto";
+      }, 3000);
+      return;
+    }
+    delArmed = false;
+    clearTimeout(delTimer);
+    el.portDelBtn.textContent = "Quitar este puerto";
+    userPorts = userPorts.filter(function(p){ return p.id !== portId; });
+    savePorts();
+    portId = "jaizkibel";
+    rebuildPorts();
+    setPortNote("Puerto quitado.");
+    loadSession();
+  });
+
+  /* ---------- Controles ---------- */
+  el.startBtn.addEventListener("click", startPause);
+
+  // Terminar: dos toques si la sesión está en marcha, para no perderla por un roce.
+  var endArmed = false, endTimer = null;
+  function disarmEnd(){
+    endArmed = false;
+    clearTimeout(endTimer);
+    el.resetBtn.classList.remove("armed");
+    el.endLabel.textContent = "Terminar";
+    el.resetBtn.setAttribute("aria-label", "Terminar y volver");
+  }
+  function doEnd(){
+    disarmEnd();
+    resetSession();
+    exitGym();
+    if(document.fullscreenElement){
+      try{
+        var done = document.exitFullscreen();
+        if(done && done.catch) done.catch(function(){});
+      }catch(e){ /* ignore */ }
+    }
+  }
+  el.resetBtn.addEventListener("click", function(){
+    var inProgress = running || countingDown || (baseElapsed > 1 && !finished);
+    if(!inProgress){ doEnd(); return; }
+    if(endArmed){ doEnd(); return; }
+    endArmed = true;
+    el.resetBtn.classList.add("armed");
+    el.endLabel.textContent = "¿Seguro?";
+    el.resetBtn.setAttribute("aria-label", "Pulsa otra vez para terminar y perder la sesión");
+    clearTimeout(endTimer);
+    endTimer = setTimeout(disarmEnd, 3000);
+  });
+
+  if(document.documentElement.requestFullscreen){
+    el.fsBtn.addEventListener("click", toggleFullscreen);
+  } else {
+    el.fsBtn.hidden = true;
+  }
+  el.nextBtn.addEventListener("click", function(){
+    jumpToBlock(blockAt(elapsedNow()) + 1);
+  });
+  el.prevBtn.addEventListener("click", function(){
+    var t = elapsedNow();
+    var idx = blockAt(t);
+    jumpToBlock(t - starts[idx] > 5 ? idx : idx - 1);
+  });
+
+  document.querySelectorAll(".mode-btn").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      if(btn.dataset.mode !== mode){
+        mode = btn.dataset.mode;
+        setPortNote("");
+        loadSession();
+      }
+    });
+  });
+  document.querySelectorAll(".duration-btn").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var chosen = Number(btn.dataset.duration);
+      if(mode !== "prueba" && chosen !== durationMin){
+        durationMin = chosen;
+        loadSession();
+      }
+    });
+  });
+  document.querySelectorAll(".level-btn").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      if(btn.dataset.level !== level){ level = btn.dataset.level; loadSession(); }
+    });
+  });
+  el.rerollBtn.addEventListener("click", function(){
+    seed = Math.floor(Math.random() * 9000) + 1000;
+    loadSession();
+  });
+  var pre = document.getElementById("seedInput");
+  if(pre){
+    pre.addEventListener("change", function(){
+      var n = parseInt(pre.value, 10);
+      if(!isNaN(n) && n >= 1 && n <= 99999){ seed = n; loadSession(); }
+      pre.value = "";
+    });
+  }
+
+  function syncToggle(btn, titleEl, on, onText, offText){
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    titleEl.textContent = on ? onText : offText;
+  }
+  syncToggle(el.beepBtn, el.beepBtnTitle, beepOn, "Pitido: activado", "Pitido: desactivado");
+  syncToggle(el.wakeBtn, el.wakeBtnTitle, wakeOn, "Pantalla encendida", "Pantalla: normal");
+  el.beepBtn.addEventListener("click", function(){
+    beepOn = !beepOn;
+    LS.set("beep", beepOn);
+    syncToggle(el.beepBtn, el.beepBtnTitle, beepOn, "Pitido: activado", "Pitido: desactivado");
+    if(beepOn){ ensureAudio(); beep(880, 0.12); }
+  });
+  el.wakeBtn.addEventListener("click", function(){
+    wakeOn = !wakeOn;
+    LS.set("wake", wakeOn);
+    syncToggle(el.wakeBtn, el.wakeBtnTitle, wakeOn, "Pantalla encendida", "Pantalla: normal");
+    el.wakeBtnSub.textContent = wakeOn
+      ? "Evita que se apague pedaleando"
+      : "Se apagará según el ajuste del móvil";
+    if(wakeOn && (running || countingDown)) requestWake();
+    if(!wakeOn) releaseWake();
+  });
+
+  syncToggle(el.tilesBtn, el.tilesBtnTitle, tilesOn, "Mapa con calles: sí", "Mapa con calles: no");
+  el.tilesBtn.addEventListener("click", function(){
+    tilesOn = !tilesOn;
+    LS.set("tiles", tilesOn);
+    syncToggle(el.tilesBtn, el.tilesBtnTitle, tilesOn, "Mapa con calles: sí", "Mapa con calles: no");
+    drawMap();
+    update(elapsedNow());
+  });
+
+  el.fcMax.addEventListener("input", function(){
+    LS.set("fcmax", el.fcMax.value);
+    update(elapsedNow());
+  });
+
+  loadSession();
+})();
+
+</script>
+</body>
+</html>
